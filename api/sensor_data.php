@@ -658,3 +658,4 @@ function createAlert(PDO $pdo, int $userId, ?int $sensorId, string $type, string
     $stmt->execute([$userId, $sensorId, $type, $severity, $title, $message, $aiRec, $actionTaken]);
     return (int)$pdo->lastInsertId();
 }
+

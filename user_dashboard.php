@@ -355,3 +355,4 @@ $initialTemp  = isset($sensorMap['temperature']) ? (float)$sensorMap['temperatur
     <script src="assets/js/dashboard.js"></script>
 </body>
 </html>
+

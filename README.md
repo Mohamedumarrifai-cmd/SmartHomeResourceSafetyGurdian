@@ -256,3 +256,4 @@ The REST API at `api/sensor_data.php` serves as the communication gateway for cl
 
 ## 📄 License
 Designed and engineered for educational, enterprise IoT prototyping, and residential safety automation demonstrations.
+

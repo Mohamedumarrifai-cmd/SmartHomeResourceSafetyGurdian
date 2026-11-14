@@ -170,3 +170,4 @@ try {
     header("Location: register.php");
     exit;
 }
+
