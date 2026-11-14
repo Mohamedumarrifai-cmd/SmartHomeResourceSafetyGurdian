@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # 🛡️ Smart Home Resource & Safety Guardian
 
 An enterprise-grade, cyber-physical residential telemetry and autonomous hazard mitigation system. Built with **PHP 8, MySQL, PDO, Chart.js, and Docker**, this application continuously monitors household resource consumption (electricity, water, gas) while executing millisecond autonomous countermeasures against environmental and structural hazards.
@@ -257,3 +258,7 @@ The REST API at `api/sensor_data.php` serves as the communication gateway for cl
 ## 📄 License
 Designed and engineered for educational, enterprise IoT prototyping, and residential safety automation demonstrations.
 
+=======
+# Smart_Home_Resource_-_Safety_Guardian
+Smart Home Resource &amp; Safety Guardian
+>>>>>>> 7a4a13c1ca641ee067f86d553f25c6df16e87406
