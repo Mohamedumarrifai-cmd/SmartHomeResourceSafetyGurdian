@@ -48,18 +48,18 @@ if (isLoggedIn()) {
         <!-- Hero Section -->
         <section class="hero">
             <div class="hero-badge">
-                <span>⚡ Next-Gen IoT Edge Telemetry & Autonomous AI Guardian</span>
+                <span>⚡ Smart Home Safety & Utility Resource Monitoring</span>
             </div>
             <h1>Smart Home Resource &<br>Safety Guardian</h1>
             <p>
-                An intelligent residential cyber-physical operating system. Continuously streams energy, water, and gas telemetry while executing millisecond automated safety countermeasures against leaks, overloads, and fire hazards.
+                Protects your home 24/7 by monitoring electricity, water, and gas. Automatically turns off valves and switches to stop gas leaks, water floods, and electrical fires.
             </p>
             <div class="hero-actions">
                 <a href="login.php" class="btn btn-primary">
-                    Launch Resident Portal →
+                    Resident Sign In →
                 </a>
                 <a href="admin_dashboard.php" class="btn btn-secondary">
-                    Admin Command Center
+                    Admin Portal
                 </a>
             </div>
         </section>
@@ -68,9 +68,9 @@ if (isLoggedIn()) {
         <div class="card" style="margin-bottom: 50px; background: linear-gradient(135deg, rgba(59, 130, 246, 0.08), rgba(6, 182, 212, 0.05)); border: 1px solid rgba(59, 130, 246, 0.2);">
             <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
                 <div>
-                    <h3 style="font-size: 1.15rem; margin-bottom: 4px;">🚀 Evaluator One-Click Access</h3>
+                    <h3 style="font-size: 1.15rem; margin-bottom: 4px;">🚀 Quick Test Login (One-Click)</h3>
                     <p style="color: var(--text-secondary); font-size: 0.9rem;">
-                        Pre-configured role credentials for quick assessment of resident telemetry and administrative analytics.
+                        Click either button below to instantly test the resident dashboard or the admin console.
                     </p>
                 </div>
                 <div style="display: flex; gap: 12px; flex-wrap: wrap;">
@@ -87,7 +87,7 @@ if (isLoggedIn()) {
                         <input type="hidden" name="email" value="admin@smarthome.io">
                         <input type="hidden" name="password" value="Admin@123">
                         <button type="submit" class="btn btn-secondary btn-sm" style="border-color: var(--accent-purple); color: #c084fc;">
-                            🛡️ System Admin (Full Fleet)
+                            🛡️ System Admin
                         </button>
                     </form>
                 </div>
@@ -99,36 +99,36 @@ if (isLoggedIn()) {
             <!-- Pillar 1 -->
             <div class="feature-card">
                 <div class="feature-icon" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6;">⚡</div>
-                <h3>Resource Telemetry</h3>
+                <h3>Live Usage Monitoring</h3>
                 <p>
-                    Real-time monitoring of electrical power draw (Watts, daily kWh), water flowmeter consumption, and utility spend estimations with sub-second polling.
+                    Monitor your electricity, water, and gas usage live from any device with automatic cost estimates.
                 </p>
             </div>
 
             <!-- Pillar 2 -->
             <div class="feature-card">
                 <div class="feature-icon" style="background: rgba(239, 68, 68, 0.15); color: #ef4444;">🚨</div>
-                <h3>Autonomous AI Guardian</h3>
+                <h3>Automatic Safety Protection</h3>
                 <p>
-                    Intelligent rule-based and anomaly threshold engine detects kitchen gas leaks, pipe bursts, and smoke spikes—initiating solenoid valve closures in &lt;200ms.
+                    Detects dangerous gas leaks, water leaks, and fire immediately, automatically closing valves in less than a second to keep your home safe.
                 </p>
             </div>
 
             <!-- Pillar 3 -->
             <div class="feature-card">
                 <div class="feature-icon" style="background: rgba(16, 185, 129, 0.15); color: #10b981;">🎛️</div>
-                <h3>IoT Actuator Controls</h3>
+                <h3>Emergency Valves & Switches</h3>
                 <p>
-                    Bi-directional actuator commands for emergency gas shutoff solenoids, motorized water main ball valves, circuit contactors, and forced exhaust fans.
+                    Automatic and manual control for main gas shutoff valves, water supply valves, circuit breakers, and exhaust fans.
                 </p>
             </div>
 
             <!-- Pillar 4 -->
             <div class="feature-card">
                 <div class="feature-icon" style="background: rgba(139, 92, 246, 0.15); color: #8b5cf6;">☁️</div>
-                <h3>Containerized & Secure</h3>
+                <h3>Safe & Secure by Design</h3>
                 <p>
-                    Engineered with PDO prepared statements, bcrypt hashing, CSRF protection, REST API endpoints, and zero-configuration Docker containerization.
+                    Built with modern password encryption, secure database queries, and reliable cloud-ready technology.
                 </p>
             </div>
         </section>

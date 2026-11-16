@@ -1,14 +1,12 @@
 <?php
 /**
- * Smart Home Resource & Safety Guardian
- * Module 3: User Registration Portal
+ * NIBM HNDSE Emerging Technologies (ET) Coursework Project
+ * Module 3: User & Smart Sanctuary Registration Portal
  */
 
 require_once __DIR__ . '/includes/db.php';
-
 initSession();
 
-// Redirect if already logged in
 if (isLoggedIn()) {
     header("Location: user_dashboard.php");
     exit;
@@ -16,9 +14,6 @@ if (isLoggedIn()) {
 
 $errorMessage = $_SESSION['reg_error'] ?? null;
 unset($_SESSION['reg_error']);
-
-$old = $_SESSION['reg_old'] ?? [];
-unset($_SESSION['reg_old']);
 ?>
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
@@ -49,8 +44,8 @@ unset($_SESSION['reg_old']);
         <div class="auth-card" style="max-width: 520px;">
             <div class="auth-header">
                 <div class="brand-icon" style="margin: 0 auto 16px; width: 48px; height: 48px; font-size: 1.5rem;">🏡</div>
-                <h2>Register Sanctuary</h2>
-                <p>Deploy AI Guardian telemetry & automated actuators to your home</p>
+                <h2>Register Smart Residence</h2>
+                <p>Deploy AI Guardian telemetry, auto-billing & shutoff actuators</p>
             </div>
 
             <?php if ($errorMessage): ?>
@@ -59,35 +54,35 @@ unset($_SESSION['reg_old']);
                 </div>
             <?php endif; ?>
 
-            <form action="register_process.php" method="POST" id="regForm">
+            <form action="auth/register_process.php" method="POST" id="regForm">
                 <input type="hidden" name="csrf_token" value="<?= generateCsrfToken(); ?>">
 
                 <div class="form-group">
-                    <label class="form-label" for="full_name">Full Legal / Preferred Name</label>
-                    <input type="text" id="full_name" name="full_name" class="form-control" placeholder="Sarah Jenkins" value="<?= sanitize($old['full_name'] ?? ''); ?>" required autofocus>
+                    <label class="form-label" for="name">Your Full Name</label>
+                    <input type="text" id="name" name="name" class="form-control" placeholder="Sarah Jenkins" required autofocus>
                 </div>
 
                 <div class="form-group">
                     <label class="form-label" for="email">Email Address</label>
-                    <input type="email" id="email" name="email" class="form-control" placeholder="resident@smarthome.io" value="<?= sanitize($old['email'] ?? ''); ?>" required>
+                    <input type="email" id="email" name="email" class="form-control" placeholder="resident@smarthome.io" required>
                 </div>
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
                     <div class="form-group">
-                        <label class="form-label" for="home_name">Residence Label</label>
-                        <input type="text" id="home_name" name="home_name" class="form-control" placeholder="Villa Aurora #402" value="<?= sanitize($old['home_name'] ?? 'Villa Aurora #402'); ?>">
+                        <label class="form-label" for="home_name">Home Name</label>
+                        <input type="text" id="home_name" name="home_name" class="form-control" placeholder="My Smart Home" value="Villa Lotus">
                     </div>
 
                     <div class="form-group">
-                        <label class="form-label" for="phone">Emergency Mobile</label>
-                        <input type="tel" id="phone" name="phone" class="form-control" placeholder="+1 (555) 742-9921" value="<?= sanitize($old['phone'] ?? ''); ?>">
+                        <label class="form-label" for="location">City / Location</label>
+                        <input type="text" id="location" name="location" class="form-control" placeholder="Colombo, Sri Lanka" value="Colombo, Sri Lanka">
                     </div>
                 </div>
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
                     <div class="form-group">
                         <label class="form-label" for="password">Password</label>
-                        <input type="password" id="password" name="password" class="form-control" placeholder="Min. 6 chars" required>
+                        <input type="password" id="password" name="password" class="form-control" placeholder="Min. 6 characters" required>
                     </div>
 
                     <div class="form-group">
@@ -97,16 +92,16 @@ unset($_SESSION['reg_old']);
                 </div>
 
                 <div style="padding: 12px; border-radius: var(--radius-sm); background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.2); font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 20px;">
-                    ℹ️ <strong>Auto-Provisioning:</strong> Registering provisions 5 standard telemetry probes (Power, Water, Gas, Smoke, Temp) and 4 emergency actuators automatically.
+                    ⚡ <strong>Automatic Setup:</strong> We will automatically set up your home sensors, emergency shutoff valves, and utility meters.
                 </div>
 
                 <button type="submit" class="btn btn-primary" style="width: 100%; padding: 12px;">
-                    Complete Registration & Provision IoT
+                    Create Account
                 </button>
             </form>
 
             <div style="text-align: center; margin-top: 24px; font-size: 0.85rem; color: var(--text-secondary);">
-                Already have an account? <a href="login.php" style="font-weight: 600;">Sign in here</a>
+                Already registered? <a href="login.php" style="font-weight: 600;">Sign in here</a>
             </div>
         </div>
     </main>
@@ -128,4 +123,3 @@ unset($_SESSION['reg_old']);
     </script>
 </body>
 </html>
-

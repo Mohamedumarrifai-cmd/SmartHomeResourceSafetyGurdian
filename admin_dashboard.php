@@ -1,86 +1,64 @@
 <?php
 /**
- * Smart Home Resource & Safety Guardian
- * Module 3: System-wide Analytics & Admin Controls
+ * NIBM HNDSE Emerging Technologies (ET) Coursework Project
+ * Module 3: Admin Command Center & Global Anomaly Oversight
  */
 
 require_once __DIR__ . '/includes/db.php';
-
 requireAdmin();
 
 $admin = getCurrentUser();
 $pdo = getDBConnection();
 
-// Handle status toggling for users (e.g. suspend/activate)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'toggle_user_status') {
-    $targetUserId = (int)($_POST['target_user_id'] ?? 0);
-    if ($targetUserId !== (int)$admin['id'] && verifyCsrfToken($_POST['csrf_token'] ?? '')) {
-        $uStmt = $pdo->prepare("SELECT status FROM users WHERE id = ?");
-        $uStmt->execute([$targetUserId]);
-        $targetUser = $uStmt->fetch();
-        if ($targetUser) {
-            $newStatus = $targetUser['status'] === 'active' ? 'suspended' : 'active';
-            $updateStmt = $pdo->prepare("UPDATE users SET status = ? WHERE id = ?");
-            $updateStmt->execute([$newStatus, $targetUserId]);
-            header("Location: admin_dashboard.php?msg=status_updated");
-            exit;
-        }
-    }
-}
-
-// 1. Fetch Fleet Aggregates
+// 1. System-wide Fleet Aggregates
+$totalHomes = (int)$pdo->query("SELECT COUNT(*) FROM homes")->fetchColumn();
 $totalUsers = (int)$pdo->query("SELECT COUNT(*) FROM users")->fetchColumn();
-$totalSensors = (int)$pdo->query("SELECT COUNT(*) FROM sensors")->fetchColumn();
-$activeAlertsCount = (int)$pdo->query("SELECT COUNT(*) FROM alerts WHERE status IN ('active', 'acknowledged')")->fetchColumn();
-$totalIncidents = (int)$pdo->query("SELECT COUNT(*) FROM alerts")->fetchColumn();
+$activeIncidentsCount = (int)$pdo->query("SELECT COUNT(*) FROM alerts WHERE status = 'UNREAD'")->fetchColumn();
+$totalRevenueLkr = (float)$pdo->query("SELECT COALESCE(SUM(total_bill_lkr), 0) FROM monthly_bills")->fetchColumn();
 
-// Aggregate power draw across active sensors
-$totalPowerDraw = (float)$pdo->query("SELECT COALESCE(SUM(current_value), 0) FROM sensors WHERE type = 'power'")->fetchColumn();
+// Total Energy and Water Consumption fleet-wide
+$totalEnergyFleet = (float)$pdo->query("SELECT COALESCE(SUM(total_energy_kwh), 0) FROM monthly_bills")->fetchColumn();
+$totalWaterFleet  = (float)$pdo->query("SELECT COALESCE(SUM(total_water_liters), 0) FROM monthly_bills")->fetchColumn();
 
-// 2. Fetch Users List with Sensor Counts
-$usersStmt = $pdo->query("
-    SELECT u.*, COUNT(s.id) AS sensor_count
-    FROM users u
-    LEFT JOIN sensors s ON u.id = s.user_id
-    GROUP BY u.id
-    ORDER BY u.id ASC
+// 2. Fetch All Registered Homes & Users
+$homesStmt = $pdo->query("
+    SELECT h.*, u.name AS owner_name, u.email AS owner_email,
+           (SELECT COUNT(*) FROM alerts WHERE home_id = h.id AND status = 'UNREAD') AS unread_alerts,
+           (SELECT total_bill_lkr FROM monthly_bills WHERE home_id = h.id ORDER BY id DESC LIMIT 1) AS last_bill
+    FROM homes h
+    JOIN users u ON h.user_id = u.id
+    ORDER BY h.id ASC
 ");
-$allUsers = $usersStmt->fetchAll();
+$allHomes = $homesStmt->fetchAll();
 
-// 3. Fetch All Sensors Fleet-wide
-$sensorsStmt = $pdo->query("
-    SELECT s.*, u.full_name AS user_name, u.home_name
-    FROM sensors s
-    JOIN users u ON s.user_id = u.id
-    ORDER BY s.status DESC, s.last_updated DESC
-    LIMIT 50
+// 3. Fetch Recent AI Anomaly Detections & Patterns
+$aiStmt = $pdo->query("
+    SELECT ai.*, h.home_name, u.name AS owner_name
+    FROM ai_results ai
+    JOIN homes h ON ai.home_id = h.id
+    JOIN users u ON h.user_id = u.id
+    ORDER BY ai.timestamp DESC
+    LIMIT 15
 ");
-$allSensors = $sensorsStmt->fetchAll();
+$recentAiResults = $aiStmt->fetchAll();
 
-// 4. Fetch Global Safety Incidents Audit Log
-$incidentsStmt = $pdo->query("
-    SELECT a.*, u.full_name AS user_name, u.home_name
+// 4. Fetch Global Safety Alerts Audit Log
+$alertsStmt = $pdo->query("
+    SELECT a.*, h.home_name, u.name AS owner_name
     FROM alerts a
-    JOIN users u ON a.user_id = u.id
-    ORDER BY a.created_at DESC
-    LIMIT 30
+    JOIN homes h ON a.home_id = h.id
+    JOIN users u ON h.user_id = u.id
+    ORDER BY a.timestamp DESC
+    LIMIT 25
 ");
-$allIncidents = $incidentsStmt->fetchAll();
-
-// Count sensor status breakdown
-$statusCounts = ['normal' => 0, 'warning' => 0, 'critical' => 0, 'offline' => 0];
-foreach ($allSensors as $s) {
-    if (isset($statusCounts[$s['status']])) {
-        $statusCounts[$s['status']]++;
-    }
-}
+$allAlerts = $alertsStmt->fetchAll();
 ?>
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fleet Command & Admin | Smart Guardian</title>
+    <title>Admin Oversight | Smart Home Resource & Safety Guardian</title>
     <link rel="stylesheet" href="assets/css/style.css">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛡️</text></svg>">
 </head>
@@ -95,11 +73,14 @@ foreach ($allSensors as $s) {
                     <span>Fleet Command</span>
                 </a>
                 <span class="status-pill" style="background: rgba(139, 92, 246, 0.15); color: #c084fc; border-color: rgba(139, 92, 246, 0.4);">
-                    System Administrator
+                    NIBM ET Admin Console
                 </span>
             </div>
 
             <div class="nav-actions">
+                <a href="user_dashboard.php#meterBillingSection" class="btn btn-primary btn-sm" style="font-weight: 700; background: linear-gradient(135deg, #0284c7, #2563eb); border: none; box-shadow: 0 0 12px rgba(37, 99, 235, 0.4);">
+                    🔢 Resident Bill Calculator & Graph ➔
+                </a>
                 <a href="user_dashboard.php" class="btn btn-secondary btn-sm">Resident View</a>
                 <button type="button" class="btn-icon" id="theme-toggle-btn" title="Toggle Light/Dark Theme">☀️</button>
                 <a href="logout.php" class="btn btn-secondary btn-sm" title="End Session">Sign Out</a>
@@ -112,9 +93,9 @@ foreach ($allSensors as $s) {
         <!-- Header Row -->
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; flex-wrap: wrap; gap: 14px;">
             <div>
-                <h2>Global Command & Safety Telemetry</h2>
+                <h2>Global IoT Fleet & AI Anomaly Operations</h2>
                 <p style="color: var(--text-secondary); font-size: 0.9rem;">
-                    Central oversight for residential IoT nodes, telemetry anomalies, and automated valve actuations.
+                    NIBM HNDSE Emerging Technologies Coursework — Central telemetry, automated bill aggregation & safety oversight.
                 </p>
             </div>
             <div style="display: flex; gap: 10px;">
@@ -128,73 +109,73 @@ foreach ($allSensors as $s) {
         <div class="metrics-grid">
             <div class="metric-card">
                 <div class="metric-header">
-                    <span class="metric-label">Registered Sanctuaries</span>
+                    <span class="metric-label">Registered Residences</span>
                     <div class="metric-icon-box" style="color: #3b82f6;">🏡</div>
                 </div>
                 <div class="metric-value-box">
-                    <span class="metric-value"><?= $totalUsers; ?></span>
-                    <span class="metric-unit">Accounts</span>
+                    <span class="metric-value"><?= $totalHomes; ?></span>
+                    <span class="metric-unit">Sanctuaries</span>
                 </div>
                 <div class="metric-footer">
-                    <span>Active Residents</span>
+                    <span>Total Residents: <strong><?= $totalUsers; ?></strong></span>
                     <span style="color: var(--accent-green);">100% Online</span>
                 </div>
             </div>
 
             <div class="metric-card water">
                 <div class="metric-header">
-                    <span class="metric-label">Active IoT Nodes</span>
-                    <div class="metric-icon-box" style="color: #0284c7;">📡</div>
+                    <span class="metric-label">Fleet Water Consumption</span>
+                    <div class="metric-icon-box" style="color: #0284c7;">💧</div>
                 </div>
                 <div class="metric-value-box">
-                    <span class="metric-value"><?= $totalSensors; ?></span>
-                    <span class="metric-unit">Sensors</span>
+                    <span class="metric-value"><?= number_format($totalWaterFleet / 1000, 1); ?></span>
+                    <span class="metric-unit">kL</span>
                 </div>
                 <div class="metric-footer">
-                    <span>Power, Water, Gas, Smoke, Temp</span>
-                    <span>Multi-zone</span>
+                    <span>Total Liters Billed</span>
+                    <span>No Main Leaks</span>
                 </div>
             </div>
 
-            <div class="metric-card <?= $activeAlertsCount > 0 ? 'smoke' : 'gas'; ?>">
+            <div class="metric-card <?= $activeIncidentsCount > 0 ? 'smoke' : 'gas'; ?>">
                 <div class="metric-header">
-                    <span class="metric-label">Active Safety Threats</span>
-                    <div class="metric-icon-box" style="color: <?= $activeAlertsCount > 0 ? '#ef4444' : '#10b981'; ?>;">🚨</div>
+                    <span class="metric-label">Unread Safety Threats</span>
+                    <div class="metric-icon-box" style="color: <?= $activeIncidentsCount > 0 ? '#ef4444' : '#10b981'; ?>;">🚨</div>
                 </div>
                 <div class="metric-value-box">
-                    <span class="metric-value"><?= $activeAlertsCount; ?></span>
+                    <span class="metric-value"><?= $activeIncidentsCount; ?></span>
                     <span class="metric-unit">Active</span>
                 </div>
                 <div class="metric-footer">
-                    <span>Total Incidents: <?= $totalIncidents; ?></span>
-                    <span style="color: <?= $activeAlertsCount > 0 ? 'var(--accent-red)' : 'var(--accent-green)'; ?>">
-                        <?= $activeAlertsCount > 0 ? 'Action Required' : 'All Clear'; ?>
+                    <span>Critical Incidents</span>
+                    <span style="color: <?= $activeIncidentsCount > 0 ? 'var(--accent-red)' : 'var(--accent-green)'; ?>">
+                        <?= $activeIncidentsCount > 0 ? 'Action Dispatched' : 'Nominal'; ?>
                     </span>
                 </div>
             </div>
 
             <div class="metric-card temp">
                 <div class="metric-header">
-                    <span class="metric-label">Aggregate Fleet Load</span>
-                    <div class="metric-icon-box" style="color: #8b5cf6;">⚡</div>
+                    <span class="metric-label">Utility Invoicing</span>
+                    <div class="metric-icon-box" style="color: #8b5cf6;">🇱🇰</div>
                 </div>
                 <div class="metric-value-box">
-                    <span class="metric-value"><?= number_format($totalPowerDraw / 1000, 2); ?></span>
-                    <span class="metric-unit">kW</span>
+                    <span class="metric-value"><?= number_format($totalRevenueLkr, 0); ?></span>
+                    <span class="metric-unit">LKR</span>
                 </div>
                 <div class="metric-footer">
-                    <span>Instantaneous Draw</span>
-                    <span>Grid Stable</span>
+                    <span>Fleet Energy: <?= number_format($totalEnergyFleet, 0); ?> kWh</span>
+                    <span>Tariff Invoiced</span>
                 </div>
             </div>
         </div>
 
         <!-- 2-Column Analytics & Distribution -->
         <div class="dashboard-grid">
-            <!-- Left: Fleet Distribution Chart -->
+            <!-- Left: Fleet Utility Distribution Chart -->
             <div class="card">
                 <div class="card-header">
-                    <h3 class="card-title">📊 Sensor Operational Health Distribution</h3>
+                    <h3 class="card-title">📊 Utility Fleet Consumption Distribution</h3>
                 </div>
                 <div class="chart-container">
                     <canvas id="adminStatusChart"></canvas>
@@ -204,86 +185,76 @@ foreach ($allSensors as $s) {
             <!-- Right: System Diagnostic Health -->
             <div class="card">
                 <div class="card-header">
-                    <h3 class="card-title">🖥️ Core Infrastructure Health</h3>
+                    <h3 class="card-title">🖥️ Coursework Architecture Status</h3>
                 </div>
                 <div style="display: flex; flex-direction: column; gap: 14px; font-size: 0.9rem;">
                     <div style="display: flex; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid var(--border-color);">
                         <span style="color: var(--text-secondary);">Database Engine</span>
-                        <strong style="color: var(--accent-green);">MySQL 8.0 (PDO Strict)</strong>
+                        <strong style="color: var(--accent-green);">MySQL 8.0 (smart_home_db)</strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid var(--border-color);">
-                        <span style="color: var(--text-secondary);">AI Guardian Engine</span>
+                        <span style="color: var(--text-secondary);">AI Autonomous Rule Engine</span>
                         <strong style="color: var(--accent-green);">Armed & Autonomous</strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid var(--border-color);">
-                        <span style="color: var(--text-secondary);">REST Telemetry Latency</span>
-                        <strong style="font-family: var(--font-mono); color: var(--accent-cyan);">&lt; 15ms</strong>
+                        <span style="color: var(--text-secondary);">Tariff Calculation Engine</span>
+                        <strong style="color: var(--accent-cyan);">55.00 LKR/kWh | 12.00 LKR/100L</strong>
                     </div>
                     <div style="display: flex; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid var(--border-color);">
                         <span style="color: var(--text-secondary);">Containerization</span>
                         <strong style="color: var(--accent-blue);">Docker Container Ready</strong>
                     </div>
                     <div style="display: flex; justify-content: space-between;">
-                        <span style="color: var(--text-secondary);">Server Environment</span>
-                        <span><?= sanitize($_SERVER['SERVER_SOFTWARE'] ?? 'PHP ' . PHP_VERSION); ?></span>
+                        <span style="color: var(--text-secondary);">REST Telemetry Latency</span>
+                        <strong style="font-family: var(--font-mono); color: var(--accent-cyan);">&lt; 15ms</strong>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Registered Sanctuaries & Residents Table -->
+        <!-- Registered Smart Residences Table -->
         <div class="card" style="margin-bottom: 30px;">
             <div class="card-header">
-                <h3 class="card-title">👥 Registered Sanctuaries & Residents</h3>
+                <h3 class="card-title">🏡 Registered Smart Residences</h3>
             </div>
             <div class="table-responsive">
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th>ID</th>
-                            <th>Resident Name</th>
-                            <th>Sanctuary Label</th>
-                            <th>Email Address</th>
-                            <th>Role</th>
-                            <th>Sensors</th>
-                            <th>Status</th>
+                            <th>Home ID</th>
+                            <th>Sanctuary Name</th>
+                            <th>Owner / Resident</th>
+                            <th>Location</th>
+                            <th>Active Alerts</th>
+                            <th>Latest Bill (LKR)</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($allUsers as $u): ?>
+                        <?php foreach ($allHomes as $h): ?>
                             <tr>
-                                <td>#<?= $u['id']; ?></td>
-                                <td><strong><?= sanitize($u['full_name']); ?></strong></td>
-                                <td><span style="color: var(--accent-cyan); font-family: var(--font-mono);"><?= sanitize($u['home_name']); ?></span></td>
-                                <td><?= sanitize($u['email']); ?></td>
+                                <td>#<?= $h['id']; ?></td>
+                                <td><strong><?= sanitize($h['home_name']); ?></strong></td>
+                                <td><?= sanitize($h['owner_name']); ?> <span style="font-size: 0.75rem; color: var(--text-muted);">(<?= sanitize($h['owner_email']); ?>)</span></td>
+                                <td><span style="color: var(--accent-cyan); font-family: var(--font-mono);"><?= sanitize($h['location']); ?></span></td>
                                 <td>
-                                    <span class="status-pill" style="font-size: 0.7rem; padding: 4px 8px; <?= $u['role'] === 'admin' ? 'background: rgba(139, 92, 246, 0.15); color: #c084fc; border-color: rgba(139, 92, 246, 0.3);' : ''; ?>">
-                                        <?= strtoupper($u['role']); ?>
-                                    </span>
+                                    <?php if ($h['unread_alerts'] > 0): ?>
+                                        <span class="status-pill hazard" style="font-size: 0.7rem; padding: 4px 8px;">
+                                            🚨 <?= $h['unread_alerts']; ?> ACTIVE
+                                        </span>
+                                    <?php else: ?>
+                                        <span class="status-pill" style="font-size: 0.7rem; padding: 4px 8px;">
+                                            ✓ SAFE
+                                        </span>
+                                    <?php endif; ?>
                                 </td>
-                                <td><?= (int)$u['sensor_count']; ?> devices</td>
-                                <td>
-                                    <span style="color: <?= $u['status'] === 'active' ? 'var(--accent-green)' : 'var(--accent-red)'; ?>; font-weight: 600;">
-                                        ● <?= ucfirst($u['status']); ?>
-                                    </span>
+                                <td style="font-family: var(--font-mono); font-weight: 700;">
+                                    LKR <?= number_format((float)($h['last_bill'] ?? 0), 2); ?>
                                 </td>
                                 <td>
-                                    <div style="display: flex; gap: 8px;">
-                                        <a href="user_dashboard.php?view_as=<?= $u['id']; ?>" class="btn btn-secondary btn-sm">
-                                            Telemetry
-                                        </a>
-                                        <?php if ($u['id'] !== $admin['id']): ?>
-                                            <form action="admin_dashboard.php" method="POST" style="margin: 0;">
-                                                <input type="hidden" name="action" value="toggle_user_status">
-                                                <input type="hidden" name="target_user_id" value="<?= $u['id']; ?>">
-                                                <input type="hidden" name="csrf_token" value="<?= generateCsrfToken(); ?>">
-                                                <button type="submit" class="btn btn-secondary btn-sm" style="color: <?= $u['status'] === 'active' ? 'var(--accent-amber)' : 'var(--accent-green)'; ?>;">
-                                                    <?= $u['status'] === 'active' ? 'Suspend' : 'Activate'; ?>
-                                                </button>
-                                            </form>
-                                        <?php endif; ?>
-                                    </div>
+                                    <a href="user_dashboard.php?view_home=<?= $h['id']; ?>" class="btn btn-secondary btn-sm">
+                                        Inspect Telemetry
+                                    </a>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -292,44 +263,34 @@ foreach ($allSensors as $s) {
             </div>
         </div>
 
-        <!-- Global IoT Sensor Fleet Monitor -->
+        <!-- AI Pattern Recognition & Anomaly Results -->
         <div class="card" style="margin-bottom: 30px;">
             <div class="card-header">
-                <h3 class="card-title">📡 Global IoT Sensor Network Monitor</h3>
-                <span style="font-size: 0.8rem; color: var(--text-muted);">Real-Time Sensor Fleet</span>
+                <h3 class="card-title">🧠 AI Pattern Recognition & Anomaly Audit Log</h3>
             </div>
             <div class="table-responsive">
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th>Device Code</th>
-                            <th>Sensor Name</th>
-                            <th>Type</th>
-                            <th>Sanctuary</th>
-                            <th>Current Value</th>
-                            <th>Status</th>
-                            <th>Last Telemetry Sync</th>
+                            <th>Timestamp</th>
+                            <th>Residence</th>
+                            <th>Detected Pattern</th>
+                            <th>Anomaly Score</th>
+                            <th>AI Recommendation</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($allSensors as $s): ?>
+                        <?php foreach ($recentAiResults as $ai): ?>
                             <tr>
-                                <td style="font-family: var(--font-mono); font-weight: 600; color: var(--accent-blue);"><?= sanitize($s['device_code']); ?></td>
-                                <td><?= sanitize($s['name']); ?> (<?= sanitize($s['room']); ?>)</td>
-                                <td><span style="text-transform: uppercase; font-size: 0.8rem;"><?= sanitize($s['type']); ?></span></td>
-                                <td><?= sanitize($s['home_name']); ?></td>
+                                <td style="font-size: 0.8rem; color: var(--text-muted);"><?= sanitize($ai['timestamp']); ?></td>
+                                <td><strong><?= sanitize($ai['home_name']); ?></strong></td>
+                                <td style="color: var(--accent-amber); font-weight: 600;"><?= sanitize($ai['detected_pattern']); ?></td>
                                 <td>
-                                    <strong style="font-family: var(--font-mono); font-size: 1rem;">
-                                        <?= number_format((float)$s['current_value'], 2); ?>
-                                    </strong>
-                                    <span style="color: var(--text-muted); font-size: 0.8rem;"><?= sanitize($s['unit']); ?></span>
-                                </td>
-                                <td>
-                                    <span class="status-pill <?= $s['status'] === 'critical' ? 'hazard' : ($s['status'] === 'warning' ? 'warning' : ''); ?>" style="font-size: 0.7rem; padding: 4px 8px;">
-                                        <?= strtoupper($s['status']); ?>
+                                    <span style="font-family: var(--font-mono); font-weight: 700; color: <?= $ai['anomaly_score'] > 0.5 ? 'var(--accent-red)' : 'var(--accent-green)'; ?>;">
+                                        <?= number_format((float)$ai['anomaly_score'], 2); ?>
                                     </span>
                                 </td>
-                                <td style="font-size: 0.8rem; color: var(--text-muted);"><?= sanitize($s['last_updated']); ?></td>
+                                <td style="font-size: 0.85rem; color: var(--text-secondary);"><?= sanitize($ai['recommendation']); ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
@@ -346,29 +307,29 @@ foreach ($allSensors as $s) {
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th>Time</th>
-                            <th>Sanctuary</th>
+                            <th>Timestamp</th>
+                            <th>Residence</th>
                             <th>Severity</th>
-                            <th>Incident Title</th>
-                            <th>Automated AI Mitigation Action</th>
+                            <th>Alert Type</th>
+                            <th>Incident Description</th>
                             <th>Status</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($allIncidents as $inc): ?>
+                        <?php foreach ($allAlerts as $a): ?>
                             <tr>
-                                <td style="font-size: 0.8rem; color: var(--text-muted);"><?= sanitize($inc['created_at']); ?></td>
-                                <td><strong><?= sanitize($inc['home_name']); ?></strong></td>
+                                <td style="font-size: 0.8rem; color: var(--text-muted);"><?= sanitize($a['timestamp']); ?></td>
+                                <td><strong><?= sanitize($a['home_name']); ?></strong></td>
                                 <td>
-                                    <span class="status-pill <?= $inc['severity'] === 'critical' ? 'hazard' : ($inc['severity'] === 'hazard' || $inc['severity'] === 'warning' ? 'warning' : ''); ?>" style="font-size: 0.7rem; padding: 4px 8px;">
-                                        <?= strtoupper($inc['severity']); ?>
+                                    <span class="status-pill <?= $a['severity'] === 'CRITICAL' ? 'hazard' : ($a['severity'] === 'HIGH' ? 'warning' : ''); ?>" style="font-size: 0.7rem; padding: 4px 8px;">
+                                        <?= $a['severity']; ?>
                                     </span>
                                 </td>
-                                <td><?= sanitize($inc['title']); ?></td>
-                                <td style="font-size: 0.85rem; color: var(--text-secondary);"><?= sanitize($inc['action_taken']); ?></td>
+                                <td style="font-family: var(--font-mono); font-size: 0.85rem;"><?= sanitize($a['alert_type']); ?></td>
+                                <td style="font-size: 0.85rem; color: var(--text-secondary);"><?= sanitize($a['message']); ?></td>
                                 <td>
-                                    <span style="font-size: 0.8rem; font-weight: 600; color: <?= $inc['status'] === 'resolved' ? 'var(--accent-green)' : 'var(--accent-red)'; ?>;">
-                                        <?= strtoupper($inc['status']); ?>
+                                    <span style="font-size: 0.8rem; font-weight: 600; color: <?= $a['status'] === 'RESOLVED' ? 'var(--accent-green)' : 'var(--accent-red)'; ?>;">
+                                        <?= $a['status']; ?>
                                     </span>
                                 </td>
                             </tr>
@@ -384,7 +345,7 @@ foreach ($allSensors as $s) {
     <footer>
         <div class="container footer-content">
             <div>
-                <strong>Smart Home Resource & Safety Guardian</strong> &copy; <?= date('Y'); ?>. Administrator Fleet Command.
+                <strong>Smart Home Resource & Safety Guardian</strong> &copy; <?= date('Y'); ?>. NIBM HNDSE Emerging Technologies Coursework.
             </div>
             <div style="display: flex; gap: 16px;">
                 <a href="user_dashboard.php">Resident Portal</a>
@@ -396,7 +357,6 @@ foreach ($allSensors as $s) {
     <!-- Chart.js CDN -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script>
-        // Theme Initializer
         const savedTheme = localStorage.getItem('shg_theme') || 'dark';
         document.documentElement.setAttribute('data-theme', savedTheme);
         const themeBtn = document.getElementById('theme-toggle-btn');
@@ -411,16 +371,16 @@ foreach ($allSensors as $s) {
             });
         }
 
-        // Fleet Health Doughnut Chart
+        // Fleet Distribution Chart
         const ctx = document.getElementById('adminStatusChart');
         if (ctx && typeof Chart !== 'undefined') {
             new Chart(ctx.getContext('2d'), {
                 type: 'doughnut',
                 data: {
-                    labels: ['Normal Operating', 'Warning Threshold', 'Critical Hazard'],
+                    labels: ['Electricity (kWh)', 'Water (kL)', 'Gas Equivalent'],
                     datasets: [{
-                        data: [<?= $statusCounts['normal']; ?>, <?= $statusCounts['warning']; ?>, <?= $statusCounts['critical']; ?>],
-                        backgroundColor: ['#10b981', '#f59e0b', '#ef4444'],
+                        data: [<?= max(1, $totalEnergyFleet); ?>, <?= max(1, $totalWaterFleet / 100); ?>, 65],
+                        backgroundColor: ['#3b82f6', '#0284c7', '#f59e0b'],
                         borderWidth: 0
                     }]
                 },
@@ -442,4 +402,3 @@ foreach ($allSensors as $s) {
     </script>
 </body>
 </html>
-

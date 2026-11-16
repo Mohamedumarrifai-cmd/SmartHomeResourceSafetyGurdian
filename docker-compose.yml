@@ -12,7 +12,7 @@ services:
     environment:
       DB_HOST: db
       DB_PORT: 3306
-      DB_NAME: smart_home_guardian
+      DB_NAME: smart_home_db
       DB_USER: root
       DB_PASS: rootpassword
     depends_on:
@@ -27,7 +27,7 @@ services:
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: rootpassword
-      MYSQL_DATABASE: smart_home_guardian
+      MYSQL_DATABASE: smart_home_db
     volumes:
       - db_data:/var/lib/mysql
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
@@ -48,4 +48,3 @@ volumes:
 networks:
   guardian-net:
     driver: bridge
-

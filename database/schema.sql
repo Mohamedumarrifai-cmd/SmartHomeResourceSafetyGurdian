@@ -1,203 +1,217 @@
--- =====================================================================
--- Smart Home Resource & Safety Guardian
--- Module 1: Complete MySQL Database Setup
--- Description: Production database schema with tables, constraints,
---              indexes, and initial seed data for IoT telemetry and AI triggers.
--- =====================================================================
+-- ==============================================================================
+-- NIBM HNDSE Emerging Technologies (ET) Coursework Project
+-- Project Title: Smart Home Resource & Safety Guardian
+-- Module 1: Relational Database Setup Script (smart_home_db)
+-- ==============================================================================
 
-CREATE DATABASE IF NOT EXISTS `smart_home_guardian`
+CREATE DATABASE IF NOT EXISTS `smart_home_db`
     DEFAULT CHARACTER SET utf8mb4
     COLLATE utf8mb4_unicode_ci;
 
-USE `smart_home_guardian`;
+USE `smart_home_db`;
 
 SET FOREIGN_KEY_CHECKS = 0;
-
+DROP TABLE IF EXISTS `ai_results`;
 DROP TABLE IF EXISTS `alerts`;
+DROP TABLE IF EXISTS `monthly_bills`;
+DROP TABLE IF EXISTS `meter_readings`;
+DROP TABLE IF EXISTS `sensor_data`;
 DROP TABLE IF EXISTS `actuators`;
-DROP TABLE IF EXISTS `sensor_readings`;
-DROP TABLE IF EXISTS `sensors`;
+DROP TABLE IF EXISTS `homes`;
 DROP TABLE IF EXISTS `users`;
-
 SET FOREIGN_KEY_CHECKS = 1;
 
--- ---------------------------------------------------------------------
+-- ------------------------------------------------------------------------------
 -- 1. USERS TABLE
--- ---------------------------------------------------------------------
+-- ------------------------------------------------------------------------------
 CREATE TABLE `users` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,
-    `full_name` VARCHAR(100) NOT NULL,
-    `email` VARCHAR(120) NOT NULL UNIQUE,
+    `name` VARCHAR(100) NOT NULL,
+    `email` VARCHAR(150) NOT NULL UNIQUE,
     `password` VARCHAR(255) NOT NULL,
     `role` ENUM('user', 'admin') NOT NULL DEFAULT 'user',
-    `phone` VARCHAR(25) DEFAULT '+1 (555) 234-5678',
-    `home_name` VARCHAR(100) DEFAULT 'Smart Villa 104',
-    `status` ENUM('active', 'suspended') NOT NULL DEFAULT 'active',
-    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX `idx_email` (`email`),
-    INDEX `idx_role` (`role`)
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_users_email` (`email`),
+    INDEX `idx_users_role` (`role`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- ---------------------------------------------------------------------
--- 2. SENSORS TABLE
--- ---------------------------------------------------------------------
-CREATE TABLE `sensors` (
+-- ------------------------------------------------------------------------------
+-- 2. HOMES TABLE
+-- ------------------------------------------------------------------------------
+CREATE TABLE `homes` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,
     `user_id` INT NOT NULL,
-    `device_code` VARCHAR(50) NOT NULL,
-    `name` VARCHAR(100) NOT NULL,
-    `type` ENUM('power', 'water', 'gas', 'smoke', 'temperature') NOT NULL,
-    `room` VARCHAR(80) NOT NULL,
-    `current_value` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
-    `unit` VARCHAR(20) NOT NULL,
-    `threshold_warning` DECIMAL(10,2) NOT NULL,
-    `threshold_critical` DECIMAL(10,2) NOT NULL,
-    `status` ENUM('normal', 'warning', 'critical', 'offline') NOT NULL DEFAULT 'normal',
-    `last_updated` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX `idx_user_sensor` (`user_id`, `type`),
-    INDEX `idx_device_code` (`device_code`),
-    CONSTRAINT `fk_sensors_user` FOREIGN KEY (`user_id`)
+    `home_name` VARCHAR(120) NOT NULL,
+    `location` VARCHAR(150) NOT NULL DEFAULT 'Colombo, Sri Lanka',
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_homes_user` (`user_id`),
+    CONSTRAINT `fk_homes_user` FOREIGN KEY (`user_id`)
         REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- ---------------------------------------------------------------------
--- 3. SENSOR READINGS TABLE (IoT Telemetry Time-Series)
--- ---------------------------------------------------------------------
-CREATE TABLE `sensor_readings` (
-    `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `sensor_id` INT NOT NULL,
-    `user_id` INT NOT NULL,
-    `reading_value` DECIMAL(10,2) NOT NULL,
-    `unit` VARCHAR(20) NOT NULL,
-    `status` ENUM('normal', 'warning', 'critical') NOT NULL DEFAULT 'normal',
-    `recorded_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX `idx_sensor_time` (`sensor_id`, `recorded_at`),
-    INDEX `idx_user_time` (`user_id`, `recorded_at`),
-    CONSTRAINT `fk_readings_sensor` FOREIGN KEY (`sensor_id`)
-        REFERENCES `sensors` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT `fk_readings_user` FOREIGN KEY (`user_id`)
-        REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- ---------------------------------------------------------------------
--- 4. ACTUATORS & SMART SWITCHES TABLE
--- ---------------------------------------------------------------------
+-- ------------------------------------------------------------------------------
+-- 3. ACTUATORS & SMART SWITCHES TABLE (Emergency Auto-Shutoffs)
+-- ------------------------------------------------------------------------------
 CREATE TABLE `actuators` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,
-    `user_id` INT NOT NULL,
+    `home_id` INT NOT NULL,
     `control_name` VARCHAR(100) NOT NULL,
     `control_type` ENUM('gas_valve', 'water_valve', 'power_breaker', 'ventilation') NOT NULL,
     `state` ENUM('OPEN', 'CLOSED', 'ON', 'OFF') NOT NULL DEFAULT 'OPEN',
-    `auto_mode` TINYINT(1) NOT NULL DEFAULT 1,
     `last_action` VARCHAR(255) DEFAULT 'System online and calibrated',
-    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX `idx_user_actuator` (`user_id`, `control_type`),
-    CONSTRAINT `fk_actuators_user` FOREIGN KEY (`user_id`)
-        REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX `idx_actuators_home` (`home_id`),
+    CONSTRAINT `fk_actuators_home` FOREIGN KEY (`home_id`)
+        REFERENCES `homes` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- ---------------------------------------------------------------------
--- 5. SAFETY ALERTS & AI GUARDIAN INCIDENTS TABLE
--- ---------------------------------------------------------------------
+-- ------------------------------------------------------------------------------
+-- 4. SENSOR DATA TABLE (Real-time IoT Telemetry Stream)
+-- ------------------------------------------------------------------------------
+CREATE TABLE `sensor_data` (
+    `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `home_id` INT NOT NULL,
+    `door_status` ENUM('OPEN', 'CLOSED') NOT NULL DEFAULT 'CLOSED',
+    `motion` TINYINT(1) NOT NULL DEFAULT 0,
+    `gas_level` FLOAT NOT NULL DEFAULT 15.0,
+    `smoke_level` FLOAT NOT NULL DEFAULT 10.0,
+    `temperature` FLOAT NOT NULL DEFAULT 24.0,
+    `water_flow` FLOAT NOT NULL DEFAULT 0.0,
+    `energy_usage` FLOAT NOT NULL DEFAULT 550.0,
+    `timestamp` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_sensor_home_time` (`home_id`, `timestamp`),
+    CONSTRAINT `fk_sensordata_home` FOREIGN KEY (`home_id`)
+        REFERENCES `homes` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------------------------
+-- 5. METER READINGS TABLE (Manual or Smart Meter Ingestion)
+-- ------------------------------------------------------------------------------
+CREATE TABLE `meter_readings` (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `home_id` INT NOT NULL,
+    `utility_type` ENUM('ELECTRICITY', 'WATER', 'GAS') NOT NULL,
+    `previous_reading` FLOAT NOT NULL DEFAULT 0.0,
+    `current_reading` FLOAT NOT NULL,
+    `units_consumed` FLOAT NOT NULL,
+    `calculated_cost` FLOAT NOT NULL,
+    `reading_date` DATE NOT NULL,
+    `timestamp` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_meter_home_utility` (`home_id`, `utility_type`),
+    INDEX `idx_meter_date` (`reading_date`),
+    CONSTRAINT `fk_meter_home` FOREIGN KEY (`home_id`)
+        REFERENCES `homes` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------------------------
+-- 6. MONTHLY BILLS TABLE (Cumulative Invoicing in LKR)
+-- ------------------------------------------------------------------------------
+CREATE TABLE `monthly_bills` (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `home_id` INT NOT NULL,
+    `billing_month` VARCHAR(7) NOT NULL COMMENT 'Format YYYY-MM',
+    `total_energy_kwh` FLOAT NOT NULL DEFAULT 0.0,
+    `total_water_liters` FLOAT NOT NULL DEFAULT 0.0,
+    `total_bill_lkr` FLOAT NOT NULL DEFAULT 0.0,
+    `bill_status` ENUM('UNPAID', 'PAID', 'EXCEEDED') NOT NULL DEFAULT 'UNPAID',
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_bills_home_month` (`home_id`, `billing_month`),
+    CONSTRAINT `fk_bills_home` FOREIGN KEY (`home_id`)
+        REFERENCES `homes` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------------------------
+-- 7. ALERTS TABLE (Safety Hazards, Threat Incidents & Overload Alerts)
+-- ------------------------------------------------------------------------------
 CREATE TABLE `alerts` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,
-    `user_id` INT NOT NULL,
-    `sensor_id` INT NULL,
-    `alert_type` ENUM('gas_leak', 'fire_hazard', 'water_rupture', 'power_surge', 'temperature_spike', 'system_event') NOT NULL,
-    `severity` ENUM('info', 'warning', 'hazard', 'critical') NOT NULL DEFAULT 'warning',
-    `title` VARCHAR(150) NOT NULL,
+    `home_id` INT NOT NULL,
+    `alert_type` VARCHAR(80) NOT NULL COMMENT 'GAS_LEAK, FIRE_HAZARD, WATER_RUPTURE, POWER_OVERLOAD, USAGE_SPIKE_ANOMALY',
     `message` TEXT NOT NULL,
-    `ai_recommendation` TEXT NOT NULL,
-    `action_taken` VARCHAR(255) DEFAULT 'Automated safety protocol triggered',
-    `status` ENUM('active', 'acknowledged', 'resolved') NOT NULL DEFAULT 'active',
-    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `resolved_at` DATETIME NULL DEFAULT NULL,
-    INDEX `idx_user_alert_status` (`user_id`, `status`),
-    INDEX `idx_severity` (`severity`),
-    CONSTRAINT `fk_alerts_user` FOREIGN KEY (`user_id`)
-        REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT `fk_alerts_sensor` FOREIGN KEY (`sensor_id`)
-        REFERENCES `sensors` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+    `severity` ENUM('LOW', 'MEDIUM', 'HIGH', 'CRITICAL') NOT NULL DEFAULT 'MEDIUM',
+    `status` ENUM('UNREAD', 'RESOLVED') NOT NULL DEFAULT 'UNREAD',
+    `timestamp` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_alerts_home_status` (`home_id`, `status`),
+    INDEX `idx_alerts_severity` (`severity`),
+    CONSTRAINT `fk_alerts_home` FOREIGN KEY (`home_id`)
+        REFERENCES `homes` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- =====================================================================
+-- ------------------------------------------------------------------------------
+-- 8. AI RESULTS TABLE (Predictive Pattern Recognition & Anomaly Scores)
+-- ------------------------------------------------------------------------------
+CREATE TABLE `ai_results` (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `home_id` INT NOT NULL,
+    `detected_pattern` VARCHAR(150) NOT NULL,
+    `anomaly_score` FLOAT NOT NULL COMMENT '0.00 (Nominal) to 1.00 (Critical Spike)',
+    `recommendation` TEXT NOT NULL,
+    `timestamp` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_ai_home_time` (`home_id`, `timestamp`),
+    CONSTRAINT `fk_ai_home` FOREIGN KEY (`home_id`)
+        REFERENCES `homes` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ==============================================================================
 -- INITIAL SEED DATA
 -- Default Passwords:
--- Admin: Admin@123
--- User:  User@123
--- =====================================================================
+-- Admin: Admin@123  -> $2y$10$/7bhgXJfAgPtTx5hTengdOHe0H22otFQx3pXOHNe.Ezwh6wM2RH/C
+-- User:  User@123   -> $2y$10$gZGDKr5EwhiabzDmYsMj8.2nBbpuYpBe8QmQbFiiiU8qot8O6Nmjm
+-- ==============================================================================
 
-INSERT INTO `users` (`id`, `full_name`, `email`, `password`, `role`, `phone`, `home_name`, `status`, `created_at`) VALUES
-(1, 'System Administrator', 'admin@smarthome.io', '$2y$10$/7bhgXJfAgPtTx5hTengdOHe0H22otFQx3pXOHNe.Ezwh6wM2RH/C', 'admin', '+1 (800) 555-0199', 'Central Command Center', 'active', NOW()),
-(2, 'Sarah Jenkins', 'user@smarthome.io', '$2y$10$gZGDKr5EwhiabzDmYsMj8.2nBbpuYpBe8QmQbFiiiU8qot8O6Nmjm', 'user', '+1 (555) 742-9921', 'Villa Aurora #402', 'active', NOW());
+INSERT INTO `users` (`id`, `name`, `email`, `password`, `role`, `created_at`) VALUES
+(1, 'System Administrator', 'admin@smarthome.io', '$2y$10$/7bhgXJfAgPtTx5hTengdOHe0H22otFQx3pXOHNe.Ezwh6wM2RH/C', 'admin', NOW()),
+(2, 'Sarah Jenkins', 'user@smarthome.io', '$2y$10$gZGDKr5EwhiabzDmYsMj8.2nBbpuYpBe8QmQbFiiiU8qot8O6Nmjm', 'user', NOW());
 
--- ---------------------------------------------------------------------
--- Seed Sensors for Resident (User ID: 2)
--- ---------------------------------------------------------------------
-INSERT INTO `sensors` (`id`, `user_id`, `device_code`, `name`, `type`, `room`, `current_value`, `unit`, `threshold_warning`, `threshold_critical`, `status`, `last_updated`) VALUES
-(1, 2, 'PWR-MAIN-01', 'Smart Circuit Telemetry', 'power', 'Main Electrical Panel', 680.00, 'W', 3500.00, 4500.00, 'normal', NOW()),
-(2, 2, 'WTR-FLOW-01', 'Intelligent Water Flowmeter', 'water', 'Basement Utility', 2.80, 'L/min', 15.00, 25.00, 'normal', NOW()),
-(3, 2, 'GAS-SNIF-01', 'Natural Gas & LPG Sniffer', 'gas', 'Kitchen Range Zone', 18.00, 'ppm', 150.00, 300.00, 'normal', NOW()),
-(4, 2, 'SMK-OPTC-01', 'Optical Smoke & Aerosol Sensor', 'smoke', 'Living Room Ceiling', 11.50, 'ppm', 40.00, 80.00, 'normal', NOW()),
-(5, 2, 'TMP-HVAC-01', 'Multi-zone Thermal Probe', 'temperature', 'Living Quarters', 23.40, '°C', 38.00, 55.00, 'normal', NOW());
+INSERT INTO `homes` (`id`, `user_id`, `home_name`, `location`, `created_at`) VALUES
+(1, 1, 'Central Operations Command', 'NIBM Innovation Tower, Colombo 03', NOW()),
+(2, 2, 'Villa Lotus Sanctuary', 'Green Valley Residences, Colombo 07', NOW());
 
--- ---------------------------------------------------------------------
--- Seed Actuators for Resident (User ID: 2)
--- ---------------------------------------------------------------------
-INSERT INTO `actuators` (`id`, `user_id`, `control_name`, `control_type`, `state`, `auto_mode`, `last_action`, `updated_at`) VALUES
-(1, 2, 'Main Gas Solenoid Valve', 'gas_valve', 'OPEN', 1, 'Auto-protection armed', NOW()),
-(2, 2, 'Main Water Supply Shutoff', 'water_valve', 'OPEN', 1, 'Pressure calibrated', NOW()),
-(3, 2, 'Smart Grid Breaker Contactor', 'power_breaker', 'ON', 1, 'Grid sync nominal', NOW()),
-(4, 2, 'Emergency Exhaust Ventilation', 'ventilation', 'OFF', 1, 'Standby mode', NOW());
+INSERT INTO `actuators` (`home_id`, `control_name`, `control_type`, `state`, `last_action`, `updated_at`) VALUES
+(2, 'Main Gas Solenoid Valve', 'gas_valve', 'OPEN', 'Autonomous defense armed', NOW()),
+(2, 'Main Water Supply Shutoff', 'water_valve', 'OPEN', 'Flow meter calibrated', NOW()),
+(2, 'Smart Grid Breaker Contactor', 'power_breaker', 'ON', 'Grid frequency nominal', NOW()),
+(2, 'Emergency Exhaust Ventilation', 'ventilation', 'OFF', 'Standby mode', NOW());
 
--- ---------------------------------------------------------------------
--- Seed Historical Readings for User 2 (for Initial Live Graphs)
--- ---------------------------------------------------------------------
-INSERT INTO `sensor_readings` (`sensor_id`, `user_id`, `reading_value`, `unit`, `status`, `recorded_at`) VALUES
--- Power (Watts)
-(1, 2, 420.00, 'W', 'normal', DATE_SUB(NOW(), INTERVAL 60 MINUTE)),
-(1, 2, 450.00, 'W', 'normal', DATE_SUB(NOW(), INTERVAL 50 MINUTE)),
-(1, 2, 890.00, 'W', 'normal', DATE_SUB(NOW(), INTERVAL 40 MINUTE)),
-(1, 2, 1200.00, 'W', 'normal', DATE_SUB(NOW(), INTERVAL 30 MINUTE)),
-(1, 2, 750.00, 'W', 'normal', DATE_SUB(NOW(), INTERVAL 20 MINUTE)),
-(1, 2, 620.00, 'W', 'normal', DATE_SUB(NOW(), INTERVAL 10 MINUTE)),
-(1, 2, 680.00, 'W', 'normal', NOW()),
+INSERT INTO `sensor_data` (`home_id`, `door_status`, `motion`, `gas_level`, `smoke_level`, `temperature`, `water_flow`, `energy_usage`, `timestamp`) VALUES
+(2, 'CLOSED', 0, 16.0, 9.0, 23.2, 0.0, 420.0, DATE_SUB(NOW(), INTERVAL 60 MINUTE)),
+(2, 'CLOSED', 0, 17.5, 9.5, 23.5, 2.5, 680.0, DATE_SUB(NOW(), INTERVAL 45 MINUTE)),
+(2, 'OPEN',   1, 18.0, 10.0, 23.8, 4.2, 950.0, DATE_SUB(NOW(), INTERVAL 30 MINUTE)),
+(2, 'CLOSED', 0, 17.8, 11.0, 24.0, 1.8, 710.0, DATE_SUB(NOW(), INTERVAL 15 MINUTE)),
+(2, 'CLOSED', 0, 18.2, 10.5, 23.6, 2.4, 650.0, NOW());
 
--- Water (L/min)
-(2, 2, 0.00, 'L/min', 'normal', DATE_SUB(NOW(), INTERVAL 60 MINUTE)),
-(2, 2, 0.00, 'L/min', 'normal', DATE_SUB(NOW(), INTERVAL 50 MINUTE)),
-(2, 2, 4.50, 'L/min', 'normal', DATE_SUB(NOW(), INTERVAL 40 MINUTE)),
-(2, 2, 8.20, 'L/min', 'normal', DATE_SUB(NOW(), INTERVAL 30 MINUTE)),
-(2, 2, 3.10, 'L/min', 'normal', DATE_SUB(NOW(), INTERVAL 20 MINUTE)),
-(2, 2, 0.00, 'L/min', 'normal', DATE_SUB(NOW(), INTERVAL 10 MINUTE)),
-(2, 2, 2.80, 'L/min', 'normal', NOW()),
+-- ------------------------------------------------------------------------------
+-- 12-Month Historical Monthly Bills (Home ID: 2)
+-- Enables rich 3-Month, 6-Month, 9-Month, and 1-Year interactive analytics!
+-- ------------------------------------------------------------------------------
+INSERT INTO `monthly_bills` (`home_id`, `billing_month`, `total_energy_kwh`, `total_water_liters`, `total_bill_lkr`, `bill_status`, `created_at`) VALUES
+(2, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 11 MONTH), '%Y-%m'), 155.0, 6200.0, 6944.0, 'PAID', DATE_SUB(NOW(), INTERVAL 11 MONTH)),
+(2, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 10 MONTH), '%Y-%m'), 168.0, 6500.0, 7500.0, 'PAID', DATE_SUB(NOW(), INTERVAL 10 MONTH)),
+(2, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 9 MONTH),  '%Y-%m'), 175.0, 6900.0, 7828.0, 'PAID', DATE_SUB(NOW(), INTERVAL 9 MONTH)),
+(2, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 8 MONTH),  '%Y-%m'), 188.0, 7200.0, 8384.0, 'PAID', DATE_SUB(NOW(), INTERVAL 8 MONTH)),
+(2, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 7 MONTH),  '%Y-%m'), 215.0, 7800.0, 9536.0, 'PAID', DATE_SUB(NOW(), INTERVAL 7 MONTH)),
+(2, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 6 MONTH),  '%Y-%m'), 198.0, 7400.0, 8808.0, 'PAID', DATE_SUB(NOW(), INTERVAL 6 MONTH)),
+(2, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 5 MONTH),  '%Y-%m'), 182.0, 7100.0, 8132.0, 'PAID', DATE_SUB(NOW(), INTERVAL 5 MONTH)),
+(2, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 4 MONTH),  '%Y-%m'), 172.0, 6800.0, 7696.0, 'PAID', DATE_SUB(NOW(), INTERVAL 4 MONTH)),
+(2, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 3 MONTH),  '%Y-%m'), 178.0, 7000.0, 7960.0, 'PAID', DATE_SUB(NOW(), INTERVAL 3 MONTH)),
+(2, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 2 MONTH),  '%Y-%m'), 165.0, 6600.0, 7392.0, 'PAID', DATE_SUB(NOW(), INTERVAL 2 MONTH)),
+(2, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 1 MONTH),  '%Y-%m'), 185.0, 7500.0, 8300.0, 'PAID', DATE_SUB(NOW(), INTERVAL 1 MONTH)),
+(2, DATE_FORMAT(NOW(), '%Y-%m'),                              140.0, 5800.0, 6296.0, 'UNPAID', NOW());
 
--- Gas (ppm)
-(3, 2, 14.00, 'ppm', 'normal', DATE_SUB(NOW(), INTERVAL 60 MINUTE)),
-(3, 2, 15.00, 'ppm', 'normal', DATE_SUB(NOW(), INTERVAL 50 MINUTE)),
-(3, 2, 17.00, 'ppm', 'normal', DATE_SUB(NOW(), INTERVAL 40 MINUTE)),
-(3, 2, 16.50, 'ppm', 'normal', DATE_SUB(NOW(), INTERVAL 30 MINUTE)),
-(3, 2, 18.20, 'ppm', 'normal', DATE_SUB(NOW(), INTERVAL 20 MINUTE)),
-(3, 2, 17.80, 'ppm', 'normal', DATE_SUB(NOW(), INTERVAL 10 MINUTE)),
-(3, 2, 18.00, 'ppm', 'normal', NOW()),
+-- ------------------------------------------------------------------------------
+-- Seed Meter Readings for Home ID: 2
+-- ------------------------------------------------------------------------------
+INSERT INTO `meter_readings` (`home_id`, `utility_type`, `previous_reading`, `current_reading`, `units_consumed`, `calculated_cost`, `reading_date`, `timestamp`) VALUES
+(2, 'ELECTRICITY', 1240.0, 1425.0, 185.0, 7400.0, DATE_SUB(CURRENT_DATE, INTERVAL 30 DAY), DATE_SUB(NOW(), INTERVAL 30 DAY)),
+(2, 'WATER',       4100.0, 4850.0, 750.0, 90.0,   DATE_SUB(CURRENT_DATE, INTERVAL 30 DAY), DATE_SUB(NOW(), INTERVAL 30 DAY)),
+(2, 'GAS',         210.0,  245.0,  35.0,  1575.0, DATE_SUB(CURRENT_DATE, INTERVAL 30 DAY), DATE_SUB(NOW(), INTERVAL 30 DAY)),
+(2, 'ELECTRICITY', 1425.0, 1565.0, 140.0, 5600.0, CURRENT_DATE, NOW()),
+(2, 'WATER',       4850.0, 5430.0, 580.0, 69.6,   CURRENT_DATE, NOW());
 
--- Smoke (ppm)
-(4, 2, 10.00, 'ppm', 'normal', DATE_SUB(NOW(), INTERVAL 60 MINUTE)),
-(4, 2, 11.20, 'ppm', 'normal', DATE_SUB(NOW(), INTERVAL 40 MINUTE)),
-(4, 2, 12.00, 'ppm', 'normal', DATE_SUB(NOW(), INTERVAL 20 MINUTE)),
-(4, 2, 11.50, 'ppm', 'normal', NOW()),
+INSERT INTO `alerts` (`home_id`, `alert_type`, `message`, `severity`, `status`, `timestamp`) VALUES
+(2, 'SYSTEM_DIAGNOSTIC', 'AI Safety Guardian armed in autonomous protection mode. All telemetry probes online.', 'LOW', 'RESOLVED', DATE_SUB(NOW(), INTERVAL 2 DAY)),
+(2, 'POWER_OVERLOAD_PREVENTED', 'Temporary transient spike of 3,850W safely regulated by smart contactor.', 'MEDIUM', 'RESOLVED', DATE_SUB(NOW(), INTERVAL 12 HOUR));
 
--- Temperature (°C)
-(5, 2, 22.80, '°C', 'normal', DATE_SUB(NOW(), INTERVAL 60 MINUTE)),
-(5, 2, 23.10, '°C', 'normal', DATE_SUB(NOW(), INTERVAL 40 MINUTE)),
-(5, 2, 23.60, '°C', 'normal', DATE_SUB(NOW(), INTERVAL 20 MINUTE)),
-(5, 2, 23.40, '°C', 'normal', NOW());
-
--- ---------------------------------------------------------------------
--- Seed Safety Log Alerts
--- ---------------------------------------------------------------------
-INSERT INTO `alerts` (`id`, `user_id`, `sensor_id`, `alert_type`, `severity`, `title`, `message`, `ai_recommendation`, `action_taken`, `status`, `created_at`, `resolved_at`) VALUES
-(1, 2, 1, 'power_surge', 'warning', 'Minor Peak Demand Surge', 'Transient load fluctuation reached 3,650 W during HVAC startup.', 'AI Guardian monitored grid equilibrium. No breaker trip necessary. Advise staggering high-draw appliances.', 'Load threshold observed', 'resolved', DATE_SUB(NOW(), INTERVAL 2 HOUR), DATE_SUB(NOW(), INTERVAL 1 HOUR)),
-(2, 2, NULL, 'system_event', 'info', 'AI Guardian Self-Diagnostic Completed', 'All 5 sensor telemetry probes and 4 automated emergency shutoff valves responded within 12ms latency.', 'Systems fully operational. Automated defense grid armed in autonomous fail-safe mode.', 'Diagnostic baseline established', 'resolved', DATE_SUB(NOW(), INTERVAL 1 DAY), DATE_SUB(NOW(), INTERVAL 1 DAY));
-
+INSERT INTO `ai_results` (`home_id`, `detected_pattern`, `anomaly_score`, `recommendation`, `timestamp`) VALUES
+(2, 'Off-Peak Energy Optimization', 0.08, 'Optimal energy balance detected. Shift high-draw washing cycles to 23:00 - 05:00 for off-peak tariff reduction.', NOW()),
+(2, 'Acoustic Water Flow Equilibrium', 0.04, 'No continuous micro-leaks detected. Pipe pressure integrity is 99.4%.', NOW());

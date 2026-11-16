@@ -331,23 +331,26 @@
 
             if (threat === 'HAZARD') {
                 elements.statusPill.classList.add('hazard');
-                elements.statusText.textContent = 'CRITICAL HAZARD DETECTED';
+                elements.statusText.textContent = 'EMERGENCY DANGER DETECTED';
             } else if (threat === 'WARNING') {
                 elements.statusPill.classList.add('warning');
-                elements.statusText.textContent = 'SYSTEM WARNING';
+                elements.statusText.textContent = 'WARNING ALERT';
             } else {
-                elements.statusText.textContent = 'ALL SYSTEMS NOMINAL';
+                elements.statusText.textContent = 'ALL SYSTEMS SAFE & NORMAL';
             }
         }
 
         // 3. Update AI Guardian Emergency Banner
         if (elements.aiBanner) {
-            const activeCritical = (data.active_alerts || []).find(a => a.severity === 'critical' || a.severity === 'hazard');
+            const activeCritical = (data.active_alerts || []).find(a => 
+                a.severity === 'critical' || a.severity === 'hazard' || 
+                a.severity === 'CRITICAL' || a.severity === 'HIGH'
+            );
             if (activeCritical) {
                 elements.aiBanner.style.display = 'flex';
-                if (elements.aiBannerTitle) elements.aiBannerTitle.textContent = activeCritical.title;
+                if (elements.aiBannerTitle) elements.aiBannerTitle.textContent = activeCritical.title || activeCritical.alert_type || 'CRITICAL HAZARD DETECTED';
                 if (elements.aiBannerMsg) elements.aiBannerMsg.textContent = activeCritical.message;
-                if (elements.aiBannerRec) elements.aiBannerRec.textContent = activeCritical.ai_recommendation;
+                if (elements.aiBannerRec) elements.aiBannerRec.textContent = activeCritical.ai_recommendation || (data.ai_insight ? data.ai_insight.recommendation : 'Evacuate area and observe automated containment.');
             } else {
                 elements.aiBanner.style.display = 'none';
             }
@@ -362,7 +365,7 @@
                     const isOpen = act.state === 'OPEN' || act.state === 'ON';
                     statusBadge.textContent = act.state;
                     statusBadge.className = `switch-btn ${isOpen ? 'state-on' : 'state-off'}`;
-                    btn.textContent = isOpen ? 'Trip / Close' : 'Reset / Open';
+                    btn.textContent = isOpen ? 'Turn Off / Close' : 'Turn On / Open';
                 }
             });
         }
@@ -397,7 +400,7 @@
 
         // 6. Update Alerts Feed
         renderAlertsList(data.active_alerts || [], elements.alertsContainer, true);
-        renderAlertsList(data.recent_resolved || [], elements.historyAlertsContainer, false);
+        renderAlertsList(data.resolved_alerts || data.recent_resolved || [], elements.historyAlertsContainer, false);
     }
 
     /**
@@ -407,31 +410,34 @@
         if (!container) return;
 
         if (alerts.length === 0) {
-            container.innerHTML = `<div style="text-align:center; padding: 20px; color: var(--text-muted); font-size: 0.85rem;">No ${isActive ? 'active hazards' : 'resolved alerts'} logged.</div>`;
+            container.innerHTML = `<div style="text-align:center; padding: 20px; color: var(--text-muted); font-size: 0.85rem;">No ${isActive ? 'active safety warnings' : 'past events'} recorded.</div>`;
             return;
         }
 
         container.innerHTML = alerts.map(alert => {
-            const sevClass = alert.severity === 'critical' ? 'critical' : (alert.severity === 'hazard' || alert.severity === 'warning' ? 'warning' : 'info');
-            const icon = alert.severity === 'critical' ? '🚨' : (alert.severity === 'hazard' ? '⚠️' : (alert.severity === 'warning' ? '⚡' : 'ℹ️'));
-            const timeAgo = formatTimeAgo(alert.created_at);
+            const sevUpper = (alert.severity || 'INFO').toUpperCase();
+            const sevClass = (sevUpper === 'CRITICAL' || sevUpper === 'HAZARD') ? 'critical' : ((sevUpper === 'HIGH' || sevUpper === 'WARNING') ? 'warning' : 'info');
+            const icon = (sevUpper === 'CRITICAL' || sevUpper === 'HAZARD') ? '🚨' : ((sevUpper === 'HIGH' || sevUpper === 'WARNING') ? '⚠️' : '⚡');
+            const title = alert.title || alert.alert_type || 'Safety Warning';
+            const rec = alert.ai_recommendation || 'Safety protection activated automatically.';
+            const timeAgo = formatTimeAgo(alert.created_at || alert.timestamp);
 
             return `
                 <div class="alert-item ${sevClass}">
                     <div style="font-size: 1.4rem;">${icon}</div>
                     <div class="alert-body">
                         <div class="alert-title-row">
-                            <span class="alert-title">${escapeHtml(alert.title)}</span>
+                            <span class="alert-title">${escapeHtml(title)}</span>
                             <span class="alert-time">${timeAgo}</span>
                         </div>
                         <div class="alert-text">${escapeHtml(alert.message)}</div>
                         <div class="alert-rec">
-                            <strong>AI Guardian:</strong> ${escapeHtml(alert.ai_recommendation)}
+                            <strong>Safety Advice:</strong> ${escapeHtml(rec)}
                         </div>
                         ${isActive ? `
                             <div style="margin-top: 10px; display: flex; gap: 8px;">
                                 <button class="btn btn-sm btn-secondary btn-resolve-alert" data-alert-id="${alert.id}">
-                                    ✓ Acknowledge & Resolve
+                                    ✓ Mark as Resolved
                                 </button>
                             </div>
                         ` : ''}

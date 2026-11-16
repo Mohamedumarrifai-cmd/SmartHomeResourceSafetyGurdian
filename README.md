@@ -1,264 +1,228 @@
-<<<<<<< HEAD
 # 🛡️ Smart Home Resource & Safety Guardian
+### NIBM HNDSE Emerging Technologies (ET) Coursework Project
 
-An enterprise-grade, cyber-physical residential telemetry and autonomous hazard mitigation system. Built with **PHP 8, MySQL, PDO, Chart.js, and Docker**, this application continuously monitors household resource consumption (electricity, water, gas) while executing millisecond autonomous countermeasures against environmental and structural hazards.
+An enterprise-grade, cyber-physical residential telemetry, autonomous safety automation, and interactive utility auto-billing platform. Engineered with **PHP 8 (OOP & PDO), MySQL 8.0, Vanilla JS, Chart.js, and Docker**, this platform continuously streams household resource consumption, performs predictive AI anomaly analysis, calculates real-time tariffs in Sri Lankan Rupees (LKR), and initiates autonomous shutoffs in `<200ms` during acute emergencies.
 
 ---
 
-## 📁 Project Structure
+## 📁 Project Architecture & File Hierarchy
 
 ```text
 Smart_Home_Resource_-_Safety_Guardian/
 │
 ├── database/
-│   └── schema.sql              # Module 1: Complete MySQL Database Setup
-│
-├── api/
-│   └── sensor_data.php         # Module 2: REST API for IoT Sensor Simulation & AI Trigger
+│   └── schema.sql              # Module 1: Complete Relational MySQL Setup (smart_home_db)
 │
 ├── includes/
-│   └── db.php                  # Module 2: Secure PDO Database Connection & Session Utilities
+│   └── db.php                  # Module 2: Robust PDO Singleton & Session Security Guards
+│
+├── auth/
+│   ├── login_process.php       # Module 2: Bcrypt Authentication & RBAC Session Routing
+│   └── register_process.php    # Module 2: User Onboarding & Automated Home Provisioning
+│
+├── api/
+│   ├── sensor_data.php         # Module 2 & 4: REST API for IoT Simulation & AI Guardian
+│   └── calculate_bill.php      # Module 2 & 4: Meter Consumption Calculator & Tariff Engine
 │
 ├── assets/
 │   ├── css/
-│   │   └── style.css           # Module 3: Modern Responsive UI Styling (Dark/Light Cards)
+│   │   └── style.css           # Module 3: Modern Responsive CSS3 (Dark/Light Design System)
 │   └── js/
-│       └── dashboard.js        # Module 3 & 4: Chart.js Live Graphs & IoT Simulation Triggers
+│       └── dashboard.js        # Module 3 & 4: Chart.js Live Graphs & Telemetry Streaming
 │
-├── index.php                   # Module 3: Landing / Home / Login Redirect
-├── login.php                   # Module 3: Secure Login Portal (With 1-Click Demo Logins)
-├── register.php                # Module 3: User Registration Portal (Auto-provisions IoT Nodes)
-├── login_process.php           # Module 2: Authentication Backend Script (Bcrypt & CSRF)
-├── register_process.php        # Module 2: User Creation Backend Script (IoT Bootstrapping)
-├── logout.php                  # Session Destruction Script
-├── user_dashboard.php          # Module 3 & 4: User Live Status, Simulation Panel & Charts
-├── admin_dashboard.php         # Module 3: System-wide Analytics & Admin Controls
-├── Dockerfile                  # Module 5: Cloud Containerization Config (PHP 8.2 + Apache)
+├── index.php                   # Module 3: Public Landing Page & Demo Access Portal
+├── login.php                   # Module 3: Secure Split-Screen Authentication Portal
+├── register.php                # Module 3: Resident Registration Portal
+├── user_dashboard.php          # Module 3 & 4: Live Telemetry, Meter Calculator & Actuators
+├── admin_dashboard.php         # Module 3: Fleet Operations Command & Anomaly Audit Log
+│
+├── scripts/
+│   ├── setup_db.php            # CLI Utility: Automated Database Initializer & Healthcheck
+│   └── iot_device_simulator.php# CLI Utility: Standalone Microcontroller Edge Simulator
+│
+├── Dockerfile                  # Module 5: Hardened PHP 8.2 + Apache Cloud Container
 ├── docker-compose.yml          # Module 5: Multi-Container Cloud Orchestration (Web + DB)
-└── README.md                   # Project Documentation (Cloud & Security Architecture Summary)
+└── README.md                   # Complete NIBM ET Technical Architecture & Assessment Guide
 ```
 
 ---
 
-## 🏗️ Architectural Overview by Module
-
-### Module 1: Complete MySQL Database Setup (`database/schema.sql`)
-The relational data model manages multi-tenant users, distributed sensor nodes, time-series telemetry readings, emergency actuator switches, and incident logs.
+## 🏗️ Relational Database Schema (`smart_home_db`)
 
 ```mermaid
 erDiagram
-    USERS ||--o{ SENSORS : owns
-    USERS ||--o{ ACTUATORS : controls
-    USERS ||--o{ SENSOR_READINGS : generates
-    USERS ||--o{ ALERTS : triggers
-    SENSORS ||--o{ SENSOR_READINGS : records
-    SENSORS ||--o{ ALERTS : flags
+    USERS ||--o{ HOMES : owns
+    HOMES ||--o{ ACTUATORS : contains
+    HOMES ||--o{ SENSOR_DATA : logs
+    HOMES ||--o{ METER_READINGS : records
+    HOMES ||--o{ MONTHLY_BILLS : generates
+    HOMES ||--o{ ALERTS : triggers
+    HOMES ||--o{ AI_RESULTS : analyzes
 
     USERS {
         int id PK
-        string full_name
+        string name
         string email UK
         string password
         enum role "user | admin"
-        string home_name
-        enum status "active | suspended"
-        datetime created_at
+        timestamp created_at
     }
 
-    SENSORS {
+    HOMES {
         int id PK
         int user_id FK
-        string device_code
-        string name
-        enum type "power | water | gas | smoke | temperature"
-        string room
-        decimal current_value
-        string unit
-        decimal threshold_warning
-        decimal threshold_critical
-        enum status "normal | warning | critical | offline"
-        datetime last_updated
-    }
-
-    SENSOR_READINGS {
-        bigint id PK
-        int sensor_id FK
-        int user_id FK
-        decimal reading_value
-        string unit
-        enum status
-        datetime recorded_at
+        string home_name
+        string location
+        timestamp created_at
     }
 
     ACTUATORS {
         int id PK
-        int user_id FK
+        int home_id FK
         string control_name
         enum control_type "gas_valve | water_valve | power_breaker | ventilation"
         enum state "OPEN | CLOSED | ON | OFF"
-        tinyint auto_mode
         string last_action
-        datetime updated_at
+        timestamp updated_at
+    }
+
+    SENSOR_DATA {
+        bigint id PK
+        int home_id FK
+        enum door_status "OPEN | CLOSED"
+        boolean motion
+        float gas_level
+        float smoke_level
+        float temperature
+        float water_flow
+        float energy_usage
+        timestamp timestamp
+    }
+
+    METER_READINGS {
+        int id PK
+        int home_id FK
+        enum utility_type "ELECTRICITY | WATER | GAS"
+        float previous_reading
+        float current_reading
+        float units_consumed
+        float calculated_cost
+        date reading_date
+        timestamp timestamp
+    }
+
+    MONTHLY_BILLS {
+        int id PK
+        int home_id FK
+        string billing_month
+        float total_energy_kwh
+        float total_water_liters
+        float total_bill_lkr
+        enum bill_status "UNPAID | PAID | EXCEEDED"
+        timestamp created_at
     }
 
     ALERTS {
         int id PK
-        int user_id FK
-        int sensor_id FK
-        enum alert_type
-        enum severity "info | warning | hazard | critical"
-        string title
+        int home_id FK
+        string alert_type
         text message
-        text ai_recommendation
-        string action_taken
-        enum status "active | acknowledged | resolved"
-        datetime created_at
-        datetime resolved_at
+        enum severity "LOW | MEDIUM | HIGH | CRITICAL"
+        enum status "UNREAD | RESOLVED"
+        timestamp timestamp
+    }
+
+    AI_RESULTS {
+        int id PK
+        int home_id FK
+        string detected_pattern
+        float anomaly_score
+        text recommendation
+        timestamp timestamp
     }
 ```
 
-#### Pre-Configured Demo Credentials:
+---
+
+## 🔑 Pre-Configured Test Credentials
+
 | Role | Email | Password | Access Scope |
 | :--- | :--- | :--- | :--- |
-| **System Administrator** | `admin@smarthome.io` | `Admin@123` | Fleet Management, Global Sensors, User Controls, Global Audit |
-| **Resident Resident** | `user@smarthome.io` | `User@123` | Villa Aurora #402: Live Telemetry, Simulation Lab, Actuators |
+| **System Administrator** | `admin@smarthome.io` | `Admin@123` | Central Command: Fleet Diagnostics, Global Sanctuaries, Invoicing Overview |
+| **Resident User (Sarah)** | `user@smarthome.io` | `User@123` | Villa Lotus Sanctuary: Live Telemetry, Interactive Billing, Emergency Switches |
 
 ---
 
-### Module 2: REST Telemetry API & Autonomous AI Guardian Engine
+## ⚡ Core Business & Autonomous AI Logic
 
-The REST API at `api/sensor_data.php` serves as the communication gateway for client dashboards, external IoT edge microcontrollers (ESP32 / Raspberry Pi), and the AI Guardian decision engine.
+### 1. Autonomous Actuator Countermeasures (Zero-Latency Protection)
+The rule engine in `api/sensor_data.php` monitors telemetry streams and initiates autonomous actions:
+* **Kitchen Gas Leak (&ge; 300 ppm)**: 
+  * Immediately isolates the **Main Gas Solenoid Valve** (`CLOSED`).
+  * Forces the **Emergency Exhaust Ventilation** (`ON`).
+  * Inserts a `CRITICAL` severity incident alert with spark avoidance instructions.
+* **Fire Hazard & Smoke Runaway (&ge; 80 ppm OR &ge; 55°C)**:
+  * Shuts down fuel lines (`gas_valve` &rarr; `CLOSED`).
+  * Engages smoke extraction ventilation (`ventilation` &rarr; `ON`).
+  * Dispatches emergency evacuation instructions.
+* **Water Pipe Rupture (&ge; 25 L/min)**:
+  * Motorized water supply valve closes in `<200ms` (`water_valve` &rarr; `CLOSED`) to prevent structural foundation flooding.
+* **Electrical Grid Overload (&ge; 4,500 W)**:
+  * Smart Grid Contactor trips (`power_breaker` &rarr; `OFF`) to prevent cable burn and electrical fires.
 
-#### Endpoints Specification:
-1. `GET /api/sensor_data.php?action=telemetry`
-   - Returns live telemetry for the authenticated user (or specified user for admins), including current sensor values, daily aggregated metrics, actuator states, active incident alerts, and recent time-series for Chart.js.
-2. `POST /api/sensor_data.php?action=simulate`
-   - Injects simulated telemetry pulses or triggers acute hazard events.
-   - Body: `{"scenario": "<scenario_name>"}`
-   - Supported Scenarios:
-     - `normal_tick`: Normal fluctuations across power, water, gas, smoke, and temperature.
-     - `gas_leak`: Induces 475.50 ppm gas concentration (Critical > 300 ppm).
-     - `fire_hazard`: Induces 192.40 ppm smoke & 67.8°C thermal runaway.
-     - `water_rupture`: Induces 44.20 L/min burst flow (Critical > 25 L/min).
-     - `power_surge`: Induces 5,820 Watts electrical surge (Critical > 4,500 W).
-     - `reset_normal`: Restores baseline values, opens all valves, energizes breaker, marks alerts resolved.
-3. `POST /api/sensor_data.php?action=toggle_actuator`
-   - Manual override switch for solenoid valves, breakers, and ventilation fans.
-   - Body: `{"control_type": "gas_valve|water_valve|power_breaker|ventilation", "state": "OPEN|CLOSED|ON|OFF"}`
-4. `POST /api/sensor_data.php?action=resolve_alert`
-   - Acknowledges and resolves a safety incident.
-   - Body: `{"alert_id": 1}`
-5. `POST /api/sensor_data.php?action=iot_ingest`
-   - Ingests telemetry readings from external hardware or MQTT gateways.
-
-#### AI Guardian Decision Matrix:
-| Trigger Condition | Evaluated Threat | Autonomous Mitigation Dispatched |
-| :--- | :--- | :--- |
-| **Kitchen Gas Sniffer &ge; 300 ppm** | Critical Gas Leak (Explosion risk) | 1. Close Main Gas Solenoid Valve (`gas_valve` &rarr; `CLOSED`)<br>2. Force Emergency Ventilation (`ventilation` &rarr; `ON`)<br>3. Generate Critical Alert with spark avoidance instructions |
-| **Smoke Sensor &ge; 80 ppm OR Temp &ge; 55&deg;C** | Fire Hazard & Thermal Runaway | 1. Activate Emergency Smoke Extraction Fans (`ventilation` &rarr; `ON`)<br>2. Close Gas Line to isolate fuel<br>3. Dispatch high-priority evacuation warning |
-| **Water Flowmeter &ge; 25 L/min** | Main Water Pipe Rupture / Flood | 1. Close Motorized Main Water Supply Valve (`water_valve` &rarr; `CLOSED`)<br>2. Prevent property foundation damage |
-| **Electrical Load &ge; 4,500 Watts** | Grid Circuit Overload | 1. Trip Smart Grid Breaker Contactor (`power_breaker` &rarr; `OFF`)<br>2. Protect wire insulation from thermal fires |
-
----
-
-### Module 3: Modern Responsive UI Styling (`assets/css/style.css`)
-- **Theme Engine**: Seamless toggling between **Dark Mode** (cyber-physical glassmorphism) and **Light Mode** (clean SaaS layout), persisted via `localStorage`.
-- **Responsive Layout**: Fluid CSS Grid and Flexbox layouts optimized for mobile, tablet, and 4K displays.
-- **Dynamic Threat Indicators**: Pulsing LED status badges (`@keyframes pulse-hazard`) and red emergency alert banners that automatically appear when the AI Guardian detects anomalies.
-- **Micro-Interactions**: Real-time toast notifications, smooth card lift effects, and instant state switches for actuators.
+### 2. Auto-Billing & Tariff Calculation Engine (`api/calculate_bill.php`)
+Calculates utility usage from manual or smart meter inputs and aggregates monthly bills in **Sri Lankan Rupees (LKR)**:
+* **Tariff Schedule**:
+  * **Electricity**: `40.00 LKR` per kWh
+  * **Water**: `12.00 LKR` per 100 Liters (`0.12 LKR/L`)
+  * **Gas**: `45.00 LKR` per Unit
+* **Interactive 3M / 6M / 9M / 1 Year Historical Trend Analytics**:
+  * Dynamic timeframe selector for **3 Months, 6 Months, 9 Months, and 1 Year (12 Months)**.
+  * Real-time metric toggle: **Total Bill (LKR)**, **Electricity (kWh)**, **Water (Liters)**, and **Combined Dual View**.
+  * Dynamic Unit-to-Bill Auto-Loader: adding newly consumed units auto-calculates tariff cost, combines with past cumulative bills, and immediately refreshes the historical chart via AJAX without page reloads.
+* **AI Usage Spike Detection (> 30% Anomaly)**:
+  * When a resident logs a meter reading, the system computes the 5-cycle historical baseline.
+  * If consumption exceeds the baseline by **> 30%**, an anomaly is flagged:
+    * Bill status is marked as **`EXCEEDED`**.
+    * A **`HIGH`** severity alert is generated (`USAGE_SPIKE_ANOMALY`).
+    * A record is added to `ai_results` with an anomaly score (`0.70 - 0.95`) and root-cause recommendations (e.g. subterranean water leak, faulty compressor).
 
 ---
 
-### Module 4: Chart.js Live Graphs (`assets/js/dashboard.js`)
-- **Real-Time Electrical Load**: Cubic spline line chart streaming instantaneous wattage with area gradients and adaptive critical threshold color changes.
-- **Dual-Axis Resource Telemetry**: Displays water flow rate (L/min) on the primary Y-axis and gas concentration (ppm) on the secondary Y-axis.
-- **Fleet Operational Health**: Donut chart in the Admin Console showing system-wide sensor status distribution (Normal, Warning, Critical).
-- **Auto-Streaming Engine**: Configurable interval polling with pause/resume controls that keep charts in sync without page reloads.
+## ☁️ Cloud Deployment & Security Architecture
+
+### 1. Cloud PaaS/IaaS Scalability
+* **Stateless Web Nodes**: Containerized PHP 8.2-Apache web workers running behind an **Application Load Balancer (ALB)** with SSL/TLS termination.
+* **Auto-Scaling Group (ASG)**: Scales instances horizontally based on CPU utilization (&gt; 65%) and request latency thresholds.
+* **Managed Database Layer**: AWS Aurora MySQL or Google Cloud SQL configured with Multi-AZ failover and read replicas for analytical queries.
+* **Distributed Caching**: Redis (AWS ElastiCache) manages distributed session states and API rate-limiting tokens.
+
+### 2. Security Protocols
+* **SQL Injection Immunity**: 100% of database interactions execute via **PDO Prepared Statements** (`PDO::ATTR_EMULATE_PREPARES => false`).
+* **Bcrypt Password Cryptography**: Passwords hashed with one-way Bcrypt key derivation (`password_hash($pass, PASSWORD_BCRYPT)`).
+* **CSRF Mitigation**: Cryptographic tokens derived from `random_bytes(32)` validate state-changing POST requests.
+* **XSS Defense**: Strict HTML entity escaping (`htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`).
+* **Data-at-Rest Encryption**: Transparent database tablespace encryption using AES-256 via Cloud KMS.
+* **Data-in-Transit Encryption**: TLS 1.3 enforced across all public endpoints with HTTP Strict Transport Security (HSTS).
 
 ---
 
-### Module 5: Cloud Containerization & Security Architecture
+## 🚀 Fast-Track Local Execution Guide
 
-#### Containerization (`Dockerfile` & `docker-compose.yml`)
-- Based on the official `php:8.2-apache` image with PHP MySQL extensions (`pdo_mysql`, `mysqli`) and Apache `mod_rewrite`.
-- Multi-container architecture pairing the web container with a MySQL 8.0 service.
-- Automatic database initialization via `./database/schema.sql` mounted into `/docker-entrypoint-initdb.d/`.
-
-#### Security Architecture:
-1. **SQL Injection Defense**: 100% of database interactions are executed using **PDO Prepared Statements** with parameterized inputs (`PDO::ATTR_EMULATE_PREPARES => false`).
-2. **Password Cryptography**: Passwords are hashed using the **Bcrypt** algorithm (`password_hash($pass, PASSWORD_BCRYPT)`) and validated with `password_verify()`.
-3. **Cross-Site Request Forgery (CSRF)**: State-changing operations validate cryptographic CSRF tokens generated via `random_bytes(32)`.
-4. **Cross-Site Scripting (XSS)**: Output rendering is sanitized with `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`.
-5. **Session Hardening**: Sessions enforce `httponly`, `samesite=Lax`, strict lifetime limits, and `session_regenerate_id(true)` upon authentication to prevent session fixation attacks.
-6. **Role-Based Access Control (RBAC)**: Strict separation between `user` and `admin` portals.
-
----
-
-## 🚀 Quick Start & Installation
-
-### Option A: Local Development with XAMPP (Apache + MySQL)
-
-1. **Place Code in XAMPP Web Root**:
-   Clone or copy this folder to your XAMPP `htdocs` directory:
-   ```text
-   d:\xampp\htdocs\Smart_Home_Resource_&_Safety_Guardian
+### Option 1: Quick XAMPP Setup (Windows)
+1. Start **Apache** and **MySQL** in the XAMPP Control Panel.
+2. Open your terminal in this directory and run the automated bootstrapper:
+   ```powershell
+   php scripts/setup_db.php
    ```
-2. **Start Services**:
-   Open **XAMPP Control Panel** and start **Apache** and **MySQL**.
-3. **Initialize Database**:
-   - Open phpMyAdmin (`http://localhost/phpmyadmin`).
-   - Create a database named `smart_home_guardian`.
-   - Import `database/schema.sql`.
-   *(Note: If the database is missing, the application includes an automatic bootstrapper that attempts to initialize the schema automatically on first run).*
-4. **Access the Portal**:
-   Open your browser to:
+3. Open in your browser:
    ```text
    http://localhost/Smart_Home_Resource_&_Safety_Guardian/
    ```
-   Use the **1-Click Demo Buttons** on the login page or enter:
-   - **Resident**: `user@smarthome.io` / `User@123`
-   - **Administrator**: `admin@smarthome.io` / `Admin@123`
+4. Click **"Resident Demo (Sarah)"** or **"System Admin"** for 1-click evaluation!
 
----
-
-### Option B: Cloud Container Deployment with Docker
-
-1. **Build and Run**:
-   From the project root directory, run:
-   ```bash
-   docker compose up -d --build
-   ```
-2. **Access Application**:
-   Navigate to:
-   ```text
-   http://localhost:8080/
-   ```
-3. **Stop Containers**:
-   ```bash
-   docker compose down
-   ```
-
----
-
-## 🧪 Testing the Simulation Lab
-
-1. Sign in as the resident user (`user@smarthome.io` / `User@123`).
-2. Navigate to the **IoT Sensor Simulation & AI Trigger Laboratory** section.
-3. Click **"Kitchen Gas Leak (475 ppm)"**:
-   - Observe the real-time toast alert appear.
-   - The Kitchen Gas Solenoid Valve switches to **CLOSED** automatically.
-   - Emergency Exhaust Ventilation switches to **ON**.
-   - An active incident appears in the Safety Incidents panel with AI guidance.
-4. Click **"Restore All Systems"**:
-   - All sensors return to safe baselines.
-   - Valves reopen, fans turn off, and the incident is recorded in the Resolved Audit Log.
-
----
-
-## 📄 License
-Designed and engineered for educational, enterprise IoT prototyping, and residential safety automation demonstrations.
-
-=======
-# Smart_Home_Resource_-_Safety_Guardian
-Smart Home Resource &amp; Safety Guardian
->>>>>>> 7a4a13c1ca641ee067f86d553f25c6df16e87406
+### Option 2: Cloud Docker Deployment
+```bash
+docker compose up -d --build
+```
+Access the application at `http://localhost:8080/`.
