@@ -2,7 +2,8 @@
 /**
  * NIBM HNDSE Emerging Technologies (ET) Coursework Project
  * Module 2 & 4: Dynamic Unit-to-Total Bill Auto-Loading and Calculation Engine
- * Supports Real-time Tariff Invoicing, Previous Combining & 3M/6M/9M/1Y Trend Analytics
+ * Supports Real-time Tariff Invoicing, Previous Combining, 3M/6M/9M/1Y Trend Analytics,
+ * and Administrative Individual User Inspection with Previous Month vs Average Comparisons.
  */
 
 require_once __DIR__ . '/../includes/db.php';
@@ -17,15 +18,30 @@ if (!isLoggedIn()) {
 $currentUser = getCurrentUser();
 $pdo = getDBConnection();
 
-$homeId = (int)($currentUser['home_id'] ?? 0);
+$isAdmin = ($currentUser['role'] === 'admin');
+$homeId  = (int)($currentUser['home_id'] ?? 0);
+
+// If an administrator requests a specific home, honor it
+$requestedHomeId = (int)($_GET['home_id'] ?? $_POST['home_id'] ?? $_REQUEST['home_id'] ?? 0);
+if ($isAdmin && $requestedHomeId > 0) {
+    $homeId = $requestedHomeId;
+}
+
+// Fallback if homeId is not set
 if (!$homeId) {
     $hStmt = $pdo->prepare("SELECT id FROM homes WHERE user_id = ? LIMIT 1");
     $hStmt->execute([$currentUser['id']]);
     $homeId = (int)$hStmt->fetchColumn();
 }
 
+if (!$homeId && $isAdmin) {
+    // Default to the first registered resident home
+    $firstResidentHome = $pdo->query("SELECT id FROM homes WHERE id > 1 ORDER BY id ASC LIMIT 1")->fetchColumn();
+    $homeId = $firstResidentHome ? (int)$firstResidentHome : 2;
+}
+
 if (!$homeId) {
-    jsonResponse(['status' => 'error', 'message' => 'No sanctuary residence registered for this user.'], 404);
+    jsonResponse(['status' => 'error', 'message' => 'No smart residence registered or selected.'], 404);
 }
 
 // Tariff Schedule (in Sri Lankan Rupees - LKR)
@@ -76,9 +92,11 @@ function fetchHistoricalTrends(PDO $pdo, int $homeId, int $months = 6): array {
     $totalPeriod = round(array_sum($bills), 2);
 
     $diffPct = 0.0;
+    $prevMonthBill = 0.0;
+    $currMonthBill = $count > 0 ? $bills[$count - 1] : 0.0;
+
     if ($count >= 2) {
         $prevMonthBill = $bills[$count - 2];
-        $currMonthBill = $bills[$count - 1];
         if ($prevMonthBill > 0) {
             $diffPct = round((($currMonthBill - $prevMonthBill) / $prevMonthBill) * 100, 1);
         }
@@ -98,8 +116,8 @@ function fetchHistoricalTrends(PDO $pdo, int $homeId, int $months = 6): array {
             'peak_bill_lkr' => $peakBill,
             'total_period_lkr' => $totalPeriod,
             'diff_pct_from_prev' => $diffPct,
-            'current_bill_lkr' => $count > 0 ? $bills[$count - 1] : 0.0,
-            'previous_bill_lkr' => $count >= 2 ? $bills[$count - 2] : 0.0
+            'current_bill_lkr' => $currMonthBill,
+            'previous_bill_lkr' => $prevMonthBill
         ]
     ];
 }
@@ -110,7 +128,85 @@ function fetchHistoricalTrends(PDO $pdo, int $homeId, int $months = 6): array {
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $action = $_GET['action'] ?? 'readings';
 
-    // 1. Historical Trends Endpoint for 3M, 6M, 9M, 1 Year
+    // 1. Admin Individual User Inspection Endpoint
+    if ($action === 'admin_inspect') {
+        if (!$isAdmin) {
+            jsonResponse(['status' => 'error', 'message' => 'Admin authorization required.'], 403);
+        }
+
+        $range = (int)($_GET['range'] ?? 6);
+        $trends = fetchHistoricalTrends($pdo, $homeId, $range);
+
+        // Fetch Home & Owner Profile Details
+        $hStmt = $pdo->prepare("
+            SELECT h.id, h.home_name, h.location, h.created_at,
+                   u.id AS user_id, u.name AS owner_name, u.email AS owner_email
+            FROM homes h
+            JOIN users u ON h.user_id = u.id
+            WHERE h.id = ?
+        ");
+        $hStmt->execute([$homeId]);
+        $homeInfo = $hStmt->fetch() ?: [
+            'id' => $homeId,
+            'home_name' => 'Residence #' . $homeId,
+            'location' => 'Colombo, Sri Lanka',
+            'owner_name' => 'Resident',
+            'owner_email' => 'resident@smarthome.io'
+        ];
+
+        // Detailed Comparison Math: Current Month vs Previous Month vs Period Average
+        $currentBill = (float)$trends['stats']['current_bill_lkr'];
+        $prevBill    = (float)$trends['stats']['previous_bill_lkr'];
+        $avgBill     = (float)$trends['stats']['average_bill_lkr'];
+        $diffLkr     = round($currentBill - $prevBill, 2);
+        $diffPct     = (float)$trends['stats']['diff_pct_from_prev'];
+        $diffAvgLkr  = round($currentBill - $avgBill, 2);
+        $diffAvgPct  = $avgBill > 0 ? round((($currentBill - $avgBill) / $avgBill) * 100, 1) : 0.0;
+
+        // Fetch recent meter readings for this user (last 10)
+        $mStmt = $pdo->prepare("
+            SELECT id, utility_type, previous_reading, current_reading, units_consumed, calculated_cost, reading_date, timestamp
+            FROM meter_readings
+            WHERE home_id = ?
+            ORDER BY reading_date DESC, id DESC
+            LIMIT 10
+        ");
+        $mStmt->execute([$homeId]);
+        $recentReadings = $mStmt->fetchAll();
+
+        // Fetch past monthly bills for this user (last 12)
+        $bStmt = $pdo->prepare("
+            SELECT id, billing_month, total_energy_kwh, total_water_liters, total_bill_lkr, bill_status, created_at
+            FROM monthly_bills
+            WHERE home_id = ?
+            ORDER BY billing_month DESC
+            LIMIT 12
+        ");
+        $bStmt->execute([$homeId]);
+        $monthlyBills = $bStmt->fetchAll();
+
+        jsonResponse([
+            'status' => 'success',
+            'home_id' => $homeId,
+            'home' => $homeInfo,
+            'trends' => $trends,
+            'comparison' => [
+                'current_bill_lkr'  => $currentBill,
+                'previous_bill_lkr' => $prevBill,
+                'average_bill_lkr'  => $avgBill,
+                'diff_from_prev_lkr'=> $diffLkr,
+                'diff_from_prev_pct'=> $diffPct,
+                'diff_from_avg_lkr' => $diffAvgLkr,
+                'diff_from_avg_pct' => $diffAvgPct,
+                'chart_labels'      => ['Previous Month', 'Current Month', 'Average (' . $trends['range_months'] . 'M)'],
+                'chart_values'      => [$prevBill, $currentBill, $avgBill]
+            ],
+            'recent_readings' => $recentReadings,
+            'monthly_bills' => $monthlyBills
+        ]);
+    }
+
+    // 2. Historical Trends Endpoint for 3M, 6M, 9M, 1 Year
     if ($action === 'trends') {
         $range = (int)($_GET['range'] ?? 6);
         $trends = fetchHistoricalTrends($pdo, $homeId, $range);
@@ -121,7 +217,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         ]);
     }
 
-    // 2. Default: Fetch Previous Readings, Active Monthly Bill & 6M Trend Initial Data
+    // 3. Default: Fetch Previous Readings, Active Monthly Bill & 6M Trend Initial Data
     $readings = [];
     foreach (['ELECTRICITY', 'WATER', 'GAS'] as $type) {
         $pStmt = $pdo->prepare("

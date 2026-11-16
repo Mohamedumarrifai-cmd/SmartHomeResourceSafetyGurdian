@@ -161,17 +161,29 @@ CREATE TABLE `ai_results` (
 
 INSERT INTO `users` (`id`, `name`, `email`, `password`, `role`, `created_at`) VALUES
 (1, 'System Administrator', 'admin@smarthome.io', '$2y$10$/7bhgXJfAgPtTx5hTengdOHe0H22otFQx3pXOHNe.Ezwh6wM2RH/C', 'admin', NOW()),
-(2, 'Sarah Jenkins', 'user@smarthome.io', '$2y$10$gZGDKr5EwhiabzDmYsMj8.2nBbpuYpBe8QmQbFiiiU8qot8O6Nmjm', 'user', NOW());
+(2, 'Sarah Jenkins', 'user@smarthome.io', '$2y$10$gZGDKr5EwhiabzDmYsMj8.2nBbpuYpBe8QmQbFiiiU8qot8O6Nmjm', 'user', NOW()),
+(3, 'Mohamed Umar Rifai', 'umar@smarthome.io', '$2y$10$gZGDKr5EwhiabzDmYsMj8.2nBbpuYpBe8QmQbFiiiU8qot8O6Nmjm', 'user', NOW()),
+(4, 'Kasun Jayawardena', 'kasun@smarthome.io', '$2y$10$gZGDKr5EwhiabzDmYsMj8.2nBbpuYpBe8QmQbFiiiU8qot8O6Nmjm', 'user', NOW());
 
 INSERT INTO `homes` (`id`, `user_id`, `home_name`, `location`, `created_at`) VALUES
 (1, 1, 'Central Operations Command', 'NIBM Innovation Tower, Colombo 03', NOW()),
-(2, 2, 'Villa Lotus Sanctuary', 'Green Valley Residences, Colombo 07', NOW());
+(2, 2, 'Villa Lotus Sanctuary', 'Green Valley Residences, Colombo 07', NOW()),
+(3, 3, 'Villa Aurora #402', 'Marine Drive, Colombo 04', NOW()),
+(4, 4, 'Green Heights #101', 'Peradeniya Road, Kandy', NOW());
 
 INSERT INTO `actuators` (`home_id`, `control_name`, `control_type`, `state`, `last_action`, `updated_at`) VALUES
 (2, 'Main Gas Solenoid Valve', 'gas_valve', 'OPEN', 'Autonomous defense armed', NOW()),
 (2, 'Main Water Supply Shutoff', 'water_valve', 'OPEN', 'Flow meter calibrated', NOW()),
 (2, 'Smart Grid Breaker Contactor', 'power_breaker', 'ON', 'Grid frequency nominal', NOW()),
-(2, 'Emergency Exhaust Ventilation', 'ventilation', 'OFF', 'Standby mode', NOW());
+(2, 'Emergency Exhaust Ventilation', 'ventilation', 'OFF', 'Standby mode', NOW()),
+(3, 'Main Gas Solenoid Valve', 'gas_valve', 'OPEN', 'System online and calibrated', NOW()),
+(3, 'Main Water Supply Shutoff', 'water_valve', 'OPEN', 'Normal water pressure', NOW()),
+(3, 'Smart Grid Breaker Contactor', 'power_breaker', 'ON', 'Grid online', NOW()),
+(3, 'Emergency Exhaust Ventilation', 'ventilation', 'OFF', 'Standby mode', NOW()),
+(4, 'Main Gas Solenoid Valve', 'gas_valve', 'OPEN', 'Calibrated', NOW()),
+(4, 'Main Water Supply Shutoff', 'water_valve', 'OPEN', 'Normal pressure', NOW()),
+(4, 'Smart Grid Breaker Contactor', 'power_breaker', 'ON', 'Online', NOW()),
+(4, 'Emergency Exhaust Ventilation', 'ventilation', 'OFF', 'Standby mode', NOW());
 
 INSERT INTO `sensor_data` (`home_id`, `door_status`, `motion`, `gas_level`, `smoke_level`, `temperature`, `water_flow`, `energy_usage`, `timestamp`) VALUES
 (2, 'CLOSED', 0, 16.0, 9.0, 23.2, 0.0, 420.0, DATE_SUB(NOW(), INTERVAL 60 MINUTE)),
@@ -181,8 +193,7 @@ INSERT INTO `sensor_data` (`home_id`, `door_status`, `motion`, `gas_level`, `smo
 (2, 'CLOSED', 0, 18.2, 10.5, 23.6, 2.4, 650.0, NOW());
 
 -- ------------------------------------------------------------------------------
--- 12-Month Historical Monthly Bills (Home ID: 2)
--- Enables rich 3-Month, 6-Month, 9-Month, and 1-Year interactive analytics!
+-- 12-Month Historical Monthly Bills (Home ID: 2 - Sarah Jenkins)
 -- ------------------------------------------------------------------------------
 INSERT INTO `monthly_bills` (`home_id`, `billing_month`, `total_energy_kwh`, `total_water_liters`, `total_bill_lkr`, `bill_status`, `created_at`) VALUES
 (2, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 11 MONTH), '%Y-%m'), 155.0, 6200.0, 6944.0, 'PAID', DATE_SUB(NOW(), INTERVAL 11 MONTH)),
@@ -199,14 +210,58 @@ INSERT INTO `monthly_bills` (`home_id`, `billing_month`, `total_energy_kwh`, `to
 (2, DATE_FORMAT(NOW(), '%Y-%m'),                              140.0, 5800.0, 6296.0, 'UNPAID', NOW());
 
 -- ------------------------------------------------------------------------------
--- Seed Meter Readings for Home ID: 2
+-- 12-Month Historical Monthly Bills (Home ID: 3 - Mohamed Umar Rifai)
+-- Shows a recent +18.5% consumption surge (Spike trend for Admin comparison)
+-- ------------------------------------------------------------------------------
+INSERT INTO `monthly_bills` (`home_id`, `billing_month`, `total_energy_kwh`, `total_water_liters`, `total_bill_lkr`, `bill_status`, `created_at`) VALUES
+(3, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 11 MONTH), '%Y-%m'), 190.0, 7800.0, 8536.0, 'PAID', DATE_SUB(NOW(), INTERVAL 11 MONTH)),
+(3, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 10 MONTH), '%Y-%m'), 205.0, 8100.0, 9172.0, 'PAID', DATE_SUB(NOW(), INTERVAL 10 MONTH)),
+(3, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 9 MONTH),  '%Y-%m'), 210.0, 8300.0, 9396.0, 'PAID', DATE_SUB(NOW(), INTERVAL 9 MONTH)),
+(3, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 8 MONTH),  '%Y-%m'), 218.0, 8500.0, 9740.0, 'PAID', DATE_SUB(NOW(), INTERVAL 8 MONTH)),
+(3, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 7 MONTH),  '%Y-%m'), 225.0, 8900.0, 10068.0, 'PAID', DATE_SUB(NOW(), INTERVAL 7 MONTH)),
+(3, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 6 MONTH),  '%Y-%m'), 215.0, 8400.0, 9608.0, 'PAID', DATE_SUB(NOW(), INTERVAL 6 MONTH)),
+(3, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 5 MONTH),  '%Y-%m'), 220.0, 8600.0, 9832.0, 'PAID', DATE_SUB(NOW(), INTERVAL 5 MONTH)),
+(3, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 4 MONTH),  '%Y-%m'), 210.0, 8200.0, 9384.0, 'PAID', DATE_SUB(NOW(), INTERVAL 4 MONTH)),
+(3, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 3 MONTH),  '%Y-%m'), 225.0, 8700.0, 10044.0, 'PAID', DATE_SUB(NOW(), INTERVAL 3 MONTH)),
+(3, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 2 MONTH),  '%Y-%m'), 215.0, 8500.0, 9620.0, 'PAID', DATE_SUB(NOW(), INTERVAL 2 MONTH)),
+(3, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 1 MONTH),  '%Y-%m'), 210.0, 8300.0, 9396.0, 'PAID', DATE_SUB(NOW(), INTERVAL 1 MONTH)),
+(3, DATE_FORMAT(NOW(), '%Y-%m'),                              252.0, 9600.0, 11232.0, 'EXCEEDED', NOW());
+
+-- ------------------------------------------------------------------------------
+-- 12-Month Historical Monthly Bills (Home ID: 4 - Kasun Jayawardena)
+-- Shows energy conservation efficiency (-11.4% savings vs previous month)
+-- ------------------------------------------------------------------------------
+INSERT INTO `monthly_bills` (`home_id`, `billing_month`, `total_energy_kwh`, `total_water_liters`, `total_bill_lkr`, `bill_status`, `created_at`) VALUES
+(4, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 11 MONTH), '%Y-%m'), 130.0, 4800.0, 5776.0, 'PAID', DATE_SUB(NOW(), INTERVAL 11 MONTH)),
+(4, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 10 MONTH), '%Y-%m'), 135.0, 5000.0, 6000.0, 'PAID', DATE_SUB(NOW(), INTERVAL 10 MONTH)),
+(4, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 9 MONTH),  '%Y-%m'), 140.0, 5200.0, 6224.0, 'PAID', DATE_SUB(NOW(), INTERVAL 9 MONTH)),
+(4, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 8 MONTH),  '%Y-%m'), 142.0, 5100.0, 6292.0, 'PAID', DATE_SUB(NOW(), INTERVAL 8 MONTH)),
+(4, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 7 MONTH),  '%Y-%m'), 148.0, 5400.0, 6568.0, 'PAID', DATE_SUB(NOW(), INTERVAL 7 MONTH)),
+(4, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 6 MONTH),  '%Y-%m'), 140.0, 5200.0, 6224.0, 'PAID', DATE_SUB(NOW(), INTERVAL 6 MONTH)),
+(4, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 5 MONTH),  '%Y-%m'), 138.0, 5000.0, 6120.0, 'PAID', DATE_SUB(NOW(), INTERVAL 5 MONTH)),
+(4, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 4 MONTH),  '%Y-%m'), 132.0, 4900.0, 5868.0, 'PAID', DATE_SUB(NOW(), INTERVAL 4 MONTH)),
+(4, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 3 MONTH),  '%Y-%m'), 136.0, 5100.0, 6052.0, 'PAID', DATE_SUB(NOW(), INTERVAL 3 MONTH)),
+(4, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 2 MONTH),  '%Y-%m'), 130.0, 4800.0, 5776.0, 'PAID', DATE_SUB(NOW(), INTERVAL 2 MONTH)),
+(4, DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 1 MONTH),  '%Y-%m'), 135.0, 5000.0, 6000.0, 'PAID', DATE_SUB(NOW(), INTERVAL 1 MONTH)),
+(4, DATE_FORMAT(NOW(), '%Y-%m'),                              120.0, 4400.0, 5328.0, 'UNPAID', NOW());
+
+-- ------------------------------------------------------------------------------
+-- Seed Meter Readings for Home IDs: 2, 3, and 4
 -- ------------------------------------------------------------------------------
 INSERT INTO `meter_readings` (`home_id`, `utility_type`, `previous_reading`, `current_reading`, `units_consumed`, `calculated_cost`, `reading_date`, `timestamp`) VALUES
 (2, 'ELECTRICITY', 1240.0, 1425.0, 185.0, 7400.0, DATE_SUB(CURRENT_DATE, INTERVAL 30 DAY), DATE_SUB(NOW(), INTERVAL 30 DAY)),
 (2, 'WATER',       4100.0, 4850.0, 750.0, 90.0,   DATE_SUB(CURRENT_DATE, INTERVAL 30 DAY), DATE_SUB(NOW(), INTERVAL 30 DAY)),
 (2, 'GAS',         210.0,  245.0,  35.0,  1575.0, DATE_SUB(CURRENT_DATE, INTERVAL 30 DAY), DATE_SUB(NOW(), INTERVAL 30 DAY)),
 (2, 'ELECTRICITY', 1425.0, 1565.0, 140.0, 5600.0, CURRENT_DATE, NOW()),
-(2, 'WATER',       4850.0, 5430.0, 580.0, 69.6,   CURRENT_DATE, NOW());
+(2, 'WATER',       4850.0, 5430.0, 580.0, 69.6,   CURRENT_DATE, NOW()),
+(3, 'ELECTRICITY', 1820.0, 2030.0, 210.0, 8400.0, DATE_SUB(CURRENT_DATE, INTERVAL 30 DAY), DATE_SUB(NOW(), INTERVAL 30 DAY)),
+(3, 'WATER',       6200.0, 7030.0, 830.0, 99.6,   DATE_SUB(CURRENT_DATE, INTERVAL 30 DAY), DATE_SUB(NOW(), INTERVAL 30 DAY)),
+(3, 'ELECTRICITY', 2030.0, 2282.0, 252.0, 10080.0, CURRENT_DATE, NOW()),
+(3, 'WATER',       7030.0, 7990.0, 960.0, 115.2,  CURRENT_DATE, NOW()),
+(4, 'ELECTRICITY', 980.0,  1115.0, 135.0, 5400.0, DATE_SUB(CURRENT_DATE, INTERVAL 30 DAY), DATE_SUB(NOW(), INTERVAL 30 DAY)),
+(4, 'WATER',       3100.0, 3600.0, 500.0, 60.0,   DATE_SUB(CURRENT_DATE, INTERVAL 30 DAY), DATE_SUB(NOW(), INTERVAL 30 DAY)),
+(4, 'ELECTRICITY', 1115.0, 1235.0, 120.0, 4800.0, CURRENT_DATE, NOW()),
+(4, 'WATER',       3600.0, 4040.0, 440.0, 52.8,   CURRENT_DATE, NOW());
 
 INSERT INTO `alerts` (`home_id`, `alert_type`, `message`, `severity`, `status`, `timestamp`) VALUES
 (2, 'SYSTEM_DIAGNOSTIC', 'AI Safety Guardian armed in autonomous protection mode. All telemetry probes online.', 'LOW', 'RESOLVED', DATE_SUB(NOW(), INTERVAL 2 DAY)),
