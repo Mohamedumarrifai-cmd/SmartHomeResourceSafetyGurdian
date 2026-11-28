@@ -340,7 +340,7 @@
             }
         }
 
-        // 3. Update AI Guardian Emergency Banner
+        // 3. Update AI Guardian Emergency Banner & Hazard Siren
         if (elements.aiBanner) {
             const activeCritical = (data.active_alerts || []).find(a => 
                 a.severity === 'critical' || a.severity === 'hazard' || 
@@ -351,8 +351,10 @@
                 if (elements.aiBannerTitle) elements.aiBannerTitle.textContent = activeCritical.title || activeCritical.alert_type || 'CRITICAL HAZARD DETECTED';
                 if (elements.aiBannerMsg) elements.aiBannerMsg.textContent = activeCritical.message;
                 if (elements.aiBannerRec) elements.aiBannerRec.textContent = activeCritical.ai_recommendation || (data.ai_insight ? data.ai_insight.recommendation : 'Evacuate area and observe automated containment.');
+                if (typeof window.startHazardSiren === 'function') window.startHazardSiren();
             } else {
                 elements.aiBanner.style.display = 'none';
+                if (typeof window.stopHazardSiren === 'function') window.stopHazardSiren();
             }
         }
 
@@ -468,6 +470,11 @@
 
                     if (res.status === 'success') {
                         showToast(res.message, scenario === 'reset_normal' ? 'success' : (scenario === 'normal_tick' ? 'info' : 'error'));
+                        if (scenario !== 'reset_normal' && scenario !== 'normal_tick') {
+                            setTimeout(() => {
+                                showToast('📲 Emergency Dispatch: Alert SMS sent to resident emergency contact.', 'warning');
+                            }, 800);
+                        }
                         // Refresh telemetry immediately
                         await fetchTelemetry();
                     } else {

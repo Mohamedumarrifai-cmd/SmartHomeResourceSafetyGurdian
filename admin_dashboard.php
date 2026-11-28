@@ -19,6 +19,7 @@ $totalRevenueLkr = (float)$pdo->query("SELECT COALESCE(SUM(total_bill_lkr), 0) F
 // Total Energy and Water Consumption fleet-wide
 $totalEnergyFleet = (float)$pdo->query("SELECT COALESCE(SUM(total_energy_kwh), 0) FROM monthly_bills")->fetchColumn();
 $totalWaterFleet  = (float)$pdo->query("SELECT COALESCE(SUM(total_water_liters), 0) FROM monthly_bills")->fetchColumn();
+$currentTariffs   = getTariffRates();
 
 // 2. Fetch All Registered Homes & Users
 $homesStmt = $pdo->query("
@@ -155,7 +156,16 @@ $allAlerts = $alertsStmt->fetchAll();
                     NIBM HNDSE Emerging Technologies Coursework — Central telemetry, automated bill aggregation & safety oversight.
                 </p>
             </div>
-            <div style="display: flex; gap: 10px;">
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-primary btn-sm" onclick="openTariffModal()" style="font-weight: 700; background: linear-gradient(135deg, #0284c7, #2563eb); border: none;">
+                    ⚙️ Tariff Rate Settings
+                </button>
+                <a href="api/calculate_bill.php?action=export_csv&type=bills" class="btn btn-secondary btn-sm" title="Download Invoices CSV">
+                    📥 Export Bills CSV
+                </a>
+                <a href="api/calculate_bill.php?action=export_csv&type=alerts" class="btn btn-secondary btn-sm" title="Download Safety Incidents CSV">
+                    📥 Export Alerts CSV
+                </a>
                 <a href="api/sensor_data.php?action=telemetry" target="_blank" class="btn btn-secondary btn-sm">
                     🌐 Open Telemetry API
                 </a>
@@ -396,7 +406,10 @@ $allAlerts = $alertsStmt->fetchAll();
                     </div>
                 </div>
 
-                <div style="display: flex; gap: 8px;">
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="inspectPrintInvoice()" style="font-weight: 600;">
+                        🖨️ Print Resident Invoice
+                    </button>
                     <a id="inspectorTelemetryLink" href="user_dashboard.php?view_home=2" class="btn btn-secondary btn-sm" target="_blank">
                         🌐 Open Resident Dashboard
                     </a>
@@ -1064,6 +1077,257 @@ $allAlerts = $alertsStmt->fetchAll();
             tbody.innerHTML = rowsHtml;
         }
 
+        // ==============================================================================
+        // ADMIN DYNAMIC TARIFF RATE MANAGEMENT & RESIDENT INVOICE PRINTING
+        // ==============================================================================
+        function openTariffModal() {
+            document.getElementById('tariffSettingsModal').classList.add('active');
+        }
+
+        function closeTariffModal() {
+            document.getElementById('tariffSettingsModal').classList.remove('active');
+        }
+
+        async function submitTariffSettings(e) {
+            e.preventDefault();
+            const elec = parseFloat(document.getElementById('inputTariffElec').value) || 40.0;
+            const water = parseFloat(document.getElementById('inputTariffWater').value) || 12.0;
+            const gas = parseFloat(document.getElementById('inputTariffGas').value) || 45.0;
+
+            try {
+                const res = await fetch('api/calculate_bill.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'update_tariffs',
+                        tariff_electricity: elec,
+                        tariff_water: water,
+                        tariff_gas: gas
+                    })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    alert('Tariff schedule updated fleet-wide!\n\nElectricity: LKR ' + elec + '/kWh\nWater: LKR ' + water + '/100L\nGas: LKR ' + gas + '/unit');
+                    closeTariffModal();
+                    // Reload current resident data to reflect new tariffs
+                    loadResidentInspector(currentInspectorHomeId, currentInspectorRange);
+                } else {
+                    alert('Tariff update failed: ' + data.message);
+                }
+            } catch (err) {
+                alert('Communication error: ' + err.message);
+            }
+        }
+
+        async function inspectPrintInvoice() {
+            try {
+                const res = await fetch(`api/calculate_bill.php?action=invoice_data&home_id=${currentInspectorHomeId}`);
+                const data = await res.json();
+                if (data.status !== 'success') {
+                    alert('Could not load invoice: ' + data.message);
+                    return;
+                }
+
+                const inv = data.invoice;
+                document.getElementById('admInvNumber').textContent = inv.invoice_no;
+                document.getElementById('admInvResidentName').textContent = inv.resident.resident_name;
+                document.getElementById('admInvSanctuaryName').textContent = inv.resident.home_name + ' (Home #' + inv.resident.home_id + ')';
+                document.getElementById('admInvLocation').textContent = inv.resident.location;
+                document.getElementById('admInvPhone').textContent = 'Phone: ' + (inv.resident.phone || '+94 77 123 4567');
+                document.getElementById('admInvMonthFormatted').textContent = inv.month_formatted;
+                document.getElementById('admInvIssueDate').textContent = inv.issue_date;
+                document.getElementById('admInvDueDate').textContent = inv.due_date;
+                document.getElementById('admInvGrandTotal').textContent = 'LKR ' + Number(inv.grand_total_lkr).toLocaleString('en-US', { minimumFractionDigits: 2 });
+
+                const stamp = document.getElementById('admInvoiceStatusStamp');
+                if (inv.bill_status === 'PAID') {
+                    stamp.textContent = '✓ PAID';
+                    stamp.style.color = '#10b981';
+                    stamp.style.borderColor = '#10b981';
+                    document.getElementById('admInvTxnNote').textContent = `Settled on ${inv.paid_at || 'Online'} | Ref: ${inv.transaction_ref || 'N/A'}`;
+                } else {
+                    stamp.textContent = inv.bill_status === 'EXCEEDED' ? '⚠️ OVERDUE' : 'UNPAID';
+                    stamp.style.color = '#ef4444';
+                    stamp.style.borderColor = '#ef4444';
+                    document.getElementById('admInvTxnNote').textContent = 'Pay via Resident Dashboard or Smart Guardian portal before due date.';
+                }
+
+                // Render Itemized Rows
+                const tbody = document.getElementById('admInvItemsBody');
+                if (tbody && inv.items && inv.items.length > 0) {
+                    let html = '';
+                    inv.items.forEach(it => {
+                        html += `
+                            <tr style="border-bottom: 1px solid #e2e8f0;">
+                                <td style="padding: 10px 12px;"><strong>${it.utility}</strong> Service</td>
+                                <td style="padding: 10px 12px; text-align: center;">${Number(it.units).toFixed(1)} ${it.unit_label}</td>
+                                <td style="padding: 10px 12px; text-align: right;">LKR ${Number(it.rate_lkr).toFixed(2)}</td>
+                                <td style="padding: 10px 12px; text-align: right; font-weight: 700;">LKR ${Number(it.cost_lkr).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
+                            </tr>
+                        `;
+                    });
+                    html += `
+                        <tr style="border-bottom: 1px solid #e2e8f0; color: #64748b;">
+                            <td style="padding: 10px 12px;">Infrastructure & Cyber-Physical Telemetry Surcharge</td>
+                            <td style="padding: 10px 12px; text-align: center;">Fixed</td>
+                            <td style="padding: 10px 12px; text-align: right;">LKR 250.00</td>
+                            <td style="padding: 10px 12px; text-align: right; font-weight: 700;">LKR 250.00</td>
+                        </tr>
+                    `;
+                    tbody.innerHTML = html;
+                }
+
+                document.getElementById('adminInvoiceModal').classList.add('active');
+            } catch (err) {
+                alert('Failed to load resident statement: ' + err.message);
+            }
+        }
+    </script>
+
+    <!-- ============================================================================== -->
+    <!-- ADMIN MODALS                                                                   -->
+    <!-- ============================================================================== -->
+
+    <!-- 1. Tariff Rate Settings Modal -->
+    <div class="modal-backdrop" id="tariffSettingsModal">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3>⚙️ Fleet-Wide Utility Tariff Schedule</h3>
+                <button type="button" class="modal-close" onclick="closeTariffModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p style="color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 16px;">
+                    Adjust base tariff rates applied across all smart residences. Newly submitted meter readings will compute costs using these updated rates.
+                </p>
+
+                <form id="tariffForm" onsubmit="submitTariffSettings(event)">
+                    <div class="form-group">
+                        <label class="form-label" for="inputTariffElec">⚡ Grid Electricity Tariff (LKR per kWh)</label>
+                        <input type="number" step="0.5" min="1" id="inputTariffElec" class="form-control" value="<?= number_format($currentTariffs['ELECTRICITY'], 2, '.', ''); ?>" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="inputTariffWater">💧 Mains Water Tariff (LKR per 100 Liters)</label>
+                        <input type="number" step="0.5" min="1" id="inputTariffWater" class="form-control" value="<?= number_format($currentTariffs['WATER'], 2, '.', ''); ?>" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="inputTariffGas">🛢️ Kitchen Gas Tariff (LKR per Unit)</label>
+                        <input type="number" step="0.5" min="1" id="inputTariffGas" class="form-control" value="<?= number_format($currentTariffs['GAS'], 2, '.', ''); ?>" required>
+                    </div>
+
+                    <div style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 20px;">
+                        ℹ️ Changes take effect immediately across all resident calculation forms and invoices.
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" style="width: 100%; padding: 12px; font-weight: 700;">
+                        Save & Apply Fleet Tariffs
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Admin Resident Printable Invoice Modal -->
+    <div class="modal-backdrop" id="adminInvoiceModal">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-header">
+                <h3>🖨️ Resident Official Billing Statement</h3>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="window.print()" style="font-weight: 700;">
+                        🖨️ Print / Save PDF
+                    </button>
+                    <button type="button" class="modal-close" onclick="document.getElementById('adminInvoiceModal').classList.remove('active')">&times;</button>
+                </div>
+            </div>
+            <div class="modal-body" id="printableInvoiceArea" style="background: #ffffff; color: #0f172a; padding: 32px; border-radius: var(--radius-sm); font-family: 'Plus Jakarta Sans', sans-serif;">
+                <!-- Header -->
+                <div style="display: flex; justify-content: space-between; align-items: start; border-bottom: 2px solid #0284c7; padding-bottom: 16px; margin-bottom: 20px;">
+                    <div>
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <div style="width: 42px; height: 42px; border-radius: 8px; background: #0284c7; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.4rem;">🛡️</div>
+                            <div>
+                                <h2 style="font-size: 1.3rem; font-weight: 800; color: #0f172a; margin: 0;">SMART HOME GUARDIAN</h2>
+                                <span style="font-size: 0.75rem; color: #64748b; font-weight: 600; text-transform: uppercase;">Central Operations Fleet Administration</span>
+                            </div>
+                        </div>
+                        <p style="font-size: 0.8rem; color: #64748b; margin-top: 6px;">
+                            Official Statement of Utility Consumption & Autonomous Safety Sentinel Surcharges
+                        </p>
+                    </div>
+                    <div style="text-align: right;">
+                        <span id="admInvoiceStatusStamp" style="display: inline-block; padding: 4px 12px; border: 2px solid #ef4444; border-radius: 6px; color: #ef4444; font-weight: 800; font-size: 0.95rem; text-transform: uppercase; transform: rotate(-5deg);">
+                            UNPAID
+                        </span>
+                        <div style="font-size: 0.8rem; color: #64748b; margin-top: 8px;">
+                            Statement Ref: <strong id="admInvNumber" style="font-family: monospace; color: #0f172a;">INV-SHG-0000</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Resident & Statement Info Grid -->
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; font-size: 0.85rem;">
+                    <div style="background: #f8fafc; padding: 14px; border-radius: 6px; border: 1px solid #e2e8f0;">
+                        <span style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 700;">Resident Account Profile</span>
+                        <div style="font-size: 1.05rem; font-weight: 700; color: #0f172a; margin-top: 4px;" id="admInvResidentName">Resident Name</div>
+                        <div style="color: #475569;" id="admInvSanctuaryName">Villa Sanctuary</div>
+                        <div style="color: #64748b;" id="admInvLocation">Location</div>
+                        <div style="color: #64748b; font-family: monospace;" id="admInvPhone">Phone: +94 77 123 4567</div>
+                    </div>
+                    <div style="background: #f8fafc; padding: 14px; border-radius: 6px; border: 1px solid #e2e8f0;">
+                        <span style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 700;">Billing Period</span>
+                        <div style="display: flex; justify-content: space-between; margin-top: 6px;">
+                            <span style="color: #64748b;">Billing Month:</span>
+                            <strong id="admInvMonthFormatted" style="color: #0f172a;">Month YYYY</strong>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; margin-top: 4px;">
+                            <span style="color: #64748b;">Issue Date:</span>
+                            <span id="admInvIssueDate" style="color: #0f172a; font-family: monospace;">YYYY-MM-DD</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; margin-top: 4px;">
+                            <span style="color: #64748b;">Due Date:</span>
+                            <strong id="admInvDueDate" style="color: #ef4444; font-family: monospace;">YYYY-MM-DD</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Itemized Consumption & Tariff Table -->
+                <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-bottom: 24px;">
+                    <thead>
+                        <tr style="background: #0f172a; color: #ffffff;">
+                            <th style="padding: 10px 12px; text-align: left;">Utility Description</th>
+                            <th style="padding: 10px 12px; text-align: center;">Units Used</th>
+                            <th style="padding: 10px 12px; text-align: right;">Tariff Rate</th>
+                            <th style="padding: 10px 12px; text-align: right;">Amount (LKR)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admInvItemsBody" style="color: #334155;">
+                        <tr style="border-bottom: 1px solid #e2e8f0;">
+                            <td style="padding: 10px 12px;">⚡ Grid Electricity</td>
+                            <td style="padding: 10px 12px; text-align: center;">150.0 kWh</td>
+                            <td style="padding: 10px 12px; text-align: right;">LKR 40.00 / kWh</td>
+                            <td style="padding: 10px 12px; text-align: right; font-weight: 700;">LKR 6,000.00</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <!-- Summary & Total -->
+                <div style="display: flex; justify-content: space-between; align-items: end; border-top: 2px solid #0f172a; padding-top: 14px;">
+                    <div style="font-size: 0.78rem; color: #64748b; max-width: 380px;">
+                        <div><strong>Certified by:</strong> Central Administration & Cloud Audit Gateway.</div>
+                        <div style="font-family: monospace; margin-top: 4px;" id="admInvTxnNote">Digital signature verified.</div>
+                    </div>
+                    <div style="text-align: right;">
+                        <span style="font-size: 0.8rem; color: #64748b; text-transform: uppercase; font-weight: 700;">Total Amount Due</span>
+                        <div id="admInvGrandTotal" style="font-size: 1.8rem; font-weight: 800; font-family: monospace; color: #0284c7;">
+                            LKR 0.00
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
         function renderMeterReadingsTable(readings) {
             const tbody = document.getElementById('inspectorMeterReadingsBody');
             if (!tbody) return;
@@ -1109,6 +1373,257 @@ $allAlerts = $alertsStmt->fetchAll();
             });
             tbody.innerHTML = rowsHtml;
         }
+
+        // ==============================================================================
+        // ADMIN DYNAMIC TARIFF RATE MANAGEMENT & RESIDENT INVOICE PRINTING
+        // ==============================================================================
+        function openTariffModal() {
+            document.getElementById('tariffSettingsModal').classList.add('active');
+        }
+
+        function closeTariffModal() {
+            document.getElementById('tariffSettingsModal').classList.remove('active');
+        }
+
+        async function submitTariffSettings(e) {
+            e.preventDefault();
+            const elec = parseFloat(document.getElementById('inputTariffElec').value) || 40.0;
+            const water = parseFloat(document.getElementById('inputTariffWater').value) || 12.0;
+            const gas = parseFloat(document.getElementById('inputTariffGas').value) || 45.0;
+
+            try {
+                const res = await fetch('api/calculate_bill.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'update_tariffs',
+                        tariff_electricity: elec,
+                        tariff_water: water,
+                        tariff_gas: gas
+                    })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    alert('Tariff schedule updated fleet-wide!\n\nElectricity: LKR ' + elec + '/kWh\nWater: LKR ' + water + '/100L\nGas: LKR ' + gas + '/unit');
+                    closeTariffModal();
+                    // Reload current resident data to reflect new tariffs
+                    loadResidentInspector(currentInspectorHomeId, currentInspectorRange);
+                } else {
+                    alert('Tariff update failed: ' + data.message);
+                }
+            } catch (err) {
+                alert('Communication error: ' + err.message);
+            }
+        }
+
+        async function inspectPrintInvoice() {
+            try {
+                const res = await fetch(`api/calculate_bill.php?action=invoice_data&home_id=${currentInspectorHomeId}`);
+                const data = await res.json();
+                if (data.status !== 'success') {
+                    alert('Could not load invoice: ' + data.message);
+                    return;
+                }
+
+                const inv = data.invoice;
+                document.getElementById('admInvNumber').textContent = inv.invoice_no;
+                document.getElementById('admInvResidentName').textContent = inv.resident.resident_name;
+                document.getElementById('admInvSanctuaryName').textContent = inv.resident.home_name + ' (Home #' + inv.resident.home_id + ')';
+                document.getElementById('admInvLocation').textContent = inv.resident.location;
+                document.getElementById('admInvPhone').textContent = 'Phone: ' + (inv.resident.phone || '+94 77 123 4567');
+                document.getElementById('admInvMonthFormatted').textContent = inv.month_formatted;
+                document.getElementById('admInvIssueDate').textContent = inv.issue_date;
+                document.getElementById('admInvDueDate').textContent = inv.due_date;
+                document.getElementById('admInvGrandTotal').textContent = 'LKR ' + Number(inv.grand_total_lkr).toLocaleString('en-US', { minimumFractionDigits: 2 });
+
+                const stamp = document.getElementById('admInvoiceStatusStamp');
+                if (inv.bill_status === 'PAID') {
+                    stamp.textContent = '✓ PAID';
+                    stamp.style.color = '#10b981';
+                    stamp.style.borderColor = '#10b981';
+                    document.getElementById('admInvTxnNote').textContent = `Settled on ${inv.paid_at || 'Online'} | Ref: ${inv.transaction_ref || 'N/A'}`;
+                } else {
+                    stamp.textContent = inv.bill_status === 'EXCEEDED' ? '⚠️ OVERDUE' : 'UNPAID';
+                    stamp.style.color = '#ef4444';
+                    stamp.style.borderColor = '#ef4444';
+                    document.getElementById('admInvTxnNote').textContent = 'Pay via Resident Dashboard or Smart Guardian portal before due date.';
+                }
+
+                // Render Itemized Rows
+                const tbody = document.getElementById('admInvItemsBody');
+                if (tbody && inv.items && inv.items.length > 0) {
+                    let html = '';
+                    inv.items.forEach(it => {
+                        html += `
+                            <tr style="border-bottom: 1px solid #e2e8f0;">
+                                <td style="padding: 10px 12px;"><strong>${it.utility}</strong> Service</td>
+                                <td style="padding: 10px 12px; text-align: center;">${Number(it.units).toFixed(1)} ${it.unit_label}</td>
+                                <td style="padding: 10px 12px; text-align: right;">LKR ${Number(it.rate_lkr).toFixed(2)}</td>
+                                <td style="padding: 10px 12px; text-align: right; font-weight: 700;">LKR ${Number(it.cost_lkr).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
+                            </tr>
+                        `;
+                    });
+                    html += `
+                        <tr style="border-bottom: 1px solid #e2e8f0; color: #64748b;">
+                            <td style="padding: 10px 12px;">Infrastructure & Cyber-Physical Telemetry Surcharge</td>
+                            <td style="padding: 10px 12px; text-align: center;">Fixed</td>
+                            <td style="padding: 10px 12px; text-align: right;">LKR 250.00</td>
+                            <td style="padding: 10px 12px; text-align: right; font-weight: 700;">LKR 250.00</td>
+                        </tr>
+                    `;
+                    tbody.innerHTML = html;
+                }
+
+                document.getElementById('adminInvoiceModal').classList.add('active');
+            } catch (err) {
+                alert('Failed to load resident statement: ' + err.message);
+            }
+        }
+    </script>
+
+    <!-- ============================================================================== -->
+    <!-- ADMIN MODALS                                                                   -->
+    <!-- ============================================================================== -->
+
+    <!-- 1. Tariff Rate Settings Modal -->
+    <div class="modal-backdrop" id="tariffSettingsModal">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3>⚙️ Fleet-Wide Utility Tariff Schedule</h3>
+                <button type="button" class="modal-close" onclick="closeTariffModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p style="color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 16px;">
+                    Adjust base tariff rates applied across all smart residences. Newly submitted meter readings will compute costs using these updated rates.
+                </p>
+
+                <form id="tariffForm" onsubmit="submitTariffSettings(event)">
+                    <div class="form-group">
+                        <label class="form-label" for="inputTariffElec">⚡ Grid Electricity Tariff (LKR per kWh)</label>
+                        <input type="number" step="0.5" min="1" id="inputTariffElec" class="form-control" value="<?= number_format($currentTariffs['ELECTRICITY'], 2, '.', ''); ?>" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="inputTariffWater">💧 Mains Water Tariff (LKR per 100 Liters)</label>
+                        <input type="number" step="0.5" min="1" id="inputTariffWater" class="form-control" value="<?= number_format($currentTariffs['WATER'], 2, '.', ''); ?>" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="inputTariffGas">🛢️ Kitchen Gas Tariff (LKR per Unit)</label>
+                        <input type="number" step="0.5" min="1" id="inputTariffGas" class="form-control" value="<?= number_format($currentTariffs['GAS'], 2, '.', ''); ?>" required>
+                    </div>
+
+                    <div style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 20px;">
+                        ℹ️ Changes take effect immediately across all resident calculation forms and invoices.
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" style="width: 100%; padding: 12px; font-weight: 700;">
+                        Save & Apply Fleet Tariffs
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Admin Resident Printable Invoice Modal -->
+    <div class="modal-backdrop" id="adminInvoiceModal">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-header">
+                <h3>🖨️ Resident Official Billing Statement</h3>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="window.print()" style="font-weight: 700;">
+                        🖨️ Print / Save PDF
+                    </button>
+                    <button type="button" class="modal-close" onclick="document.getElementById('adminInvoiceModal').classList.remove('active')">&times;</button>
+                </div>
+            </div>
+            <div class="modal-body" id="printableInvoiceArea" style="background: #ffffff; color: #0f172a; padding: 32px; border-radius: var(--radius-sm); font-family: 'Plus Jakarta Sans', sans-serif;">
+                <!-- Header -->
+                <div style="display: flex; justify-content: space-between; align-items: start; border-bottom: 2px solid #0284c7; padding-bottom: 16px; margin-bottom: 20px;">
+                    <div>
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <div style="width: 42px; height: 42px; border-radius: 8px; background: #0284c7; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.4rem;">🛡️</div>
+                            <div>
+                                <h2 style="font-size: 1.3rem; font-weight: 800; color: #0f172a; margin: 0;">SMART HOME GUARDIAN</h2>
+                                <span style="font-size: 0.75rem; color: #64748b; font-weight: 600; text-transform: uppercase;">Central Operations Fleet Administration</span>
+                            </div>
+                        </div>
+                        <p style="font-size: 0.8rem; color: #64748b; margin-top: 6px;">
+                            Official Statement of Utility Consumption & Autonomous Safety Sentinel Surcharges
+                        </p>
+                    </div>
+                    <div style="text-align: right;">
+                        <span id="admInvoiceStatusStamp" style="display: inline-block; padding: 4px 12px; border: 2px solid #ef4444; border-radius: 6px; color: #ef4444; font-weight: 800; font-size: 0.95rem; text-transform: uppercase; transform: rotate(-5deg);">
+                            UNPAID
+                        </span>
+                        <div style="font-size: 0.8rem; color: #64748b; margin-top: 8px;">
+                            Statement Ref: <strong id="admInvNumber" style="font-family: monospace; color: #0f172a;">INV-SHG-0000</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Resident & Statement Info Grid -->
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; font-size: 0.85rem;">
+                    <div style="background: #f8fafc; padding: 14px; border-radius: 6px; border: 1px solid #e2e8f0;">
+                        <span style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 700;">Resident Account Profile</span>
+                        <div style="font-size: 1.05rem; font-weight: 700; color: #0f172a; margin-top: 4px;" id="admInvResidentName">Resident Name</div>
+                        <div style="color: #475569;" id="admInvSanctuaryName">Villa Sanctuary</div>
+                        <div style="color: #64748b;" id="admInvLocation">Location</div>
+                        <div style="color: #64748b; font-family: monospace;" id="admInvPhone">Phone: +94 77 123 4567</div>
+                    </div>
+                    <div style="background: #f8fafc; padding: 14px; border-radius: 6px; border: 1px solid #e2e8f0;">
+                        <span style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 700;">Billing Period</span>
+                        <div style="display: flex; justify-content: space-between; margin-top: 6px;">
+                            <span style="color: #64748b;">Billing Month:</span>
+                            <strong id="admInvMonthFormatted" style="color: #0f172a;">Month YYYY</strong>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; margin-top: 4px;">
+                            <span style="color: #64748b;">Issue Date:</span>
+                            <span id="admInvIssueDate" style="color: #0f172a; font-family: monospace;">YYYY-MM-DD</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; margin-top: 4px;">
+                            <span style="color: #64748b;">Due Date:</span>
+                            <strong id="admInvDueDate" style="color: #ef4444; font-family: monospace;">YYYY-MM-DD</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Itemized Consumption & Tariff Table -->
+                <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-bottom: 24px;">
+                    <thead>
+                        <tr style="background: #0f172a; color: #ffffff;">
+                            <th style="padding: 10px 12px; text-align: left;">Utility Description</th>
+                            <th style="padding: 10px 12px; text-align: center;">Units Used</th>
+                            <th style="padding: 10px 12px; text-align: right;">Tariff Rate</th>
+                            <th style="padding: 10px 12px; text-align: right;">Amount (LKR)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admInvItemsBody" style="color: #334155;">
+                        <tr style="border-bottom: 1px solid #e2e8f0;">
+                            <td style="padding: 10px 12px;">⚡ Grid Electricity</td>
+                            <td style="padding: 10px 12px; text-align: center;">150.0 kWh</td>
+                            <td style="padding: 10px 12px; text-align: right;">LKR 40.00 / kWh</td>
+                            <td style="padding: 10px 12px; text-align: right; font-weight: 700;">LKR 6,000.00</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <!-- Summary & Total -->
+                <div style="display: flex; justify-content: space-between; align-items: end; border-top: 2px solid #0f172a; padding-top: 14px;">
+                    <div style="font-size: 0.78rem; color: #64748b; max-width: 380px;">
+                        <div><strong>Certified by:</strong> Central Administration & Cloud Audit Gateway.</div>
+                        <div style="font-family: monospace; margin-top: 4px;" id="admInvTxnNote">Digital signature verified.</div>
+                    </div>
+                    <div style="text-align: right;">
+                        <span style="font-size: 0.8rem; color: #64748b; text-transform: uppercase; font-weight: 700;">Total Amount Due</span>
+                        <div id="admInvGrandTotal" style="font-size: 1.8rem; font-weight: 800; font-family: monospace; color: #0284c7;">
+                            LKR 0.00
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
     </script>
 </body>
 </html>

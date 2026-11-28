@@ -28,6 +28,7 @@ CREATE TABLE `users` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,
     `name` VARCHAR(100) NOT NULL,
     `email` VARCHAR(150) NOT NULL UNIQUE,
+    `phone` VARCHAR(30) DEFAULT '+94 77 123 4567',
     `password` VARCHAR(255) NOT NULL,
     `role` ENUM('user', 'admin') NOT NULL DEFAULT 'user',
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -43,6 +44,7 @@ CREATE TABLE `homes` (
     `user_id` INT NOT NULL,
     `home_name` VARCHAR(120) NOT NULL,
     `location` VARCHAR(150) NOT NULL DEFAULT 'Colombo, Sri Lanka',
+    `budget_limit` FLOAT DEFAULT 15000.0,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX `idx_homes_user` (`user_id`),
     CONSTRAINT `fk_homes_user` FOREIGN KEY (`user_id`)
@@ -114,11 +116,29 @@ CREATE TABLE `monthly_bills` (
     `total_water_liters` FLOAT NOT NULL DEFAULT 0.0,
     `total_bill_lkr` FLOAT NOT NULL DEFAULT 0.0,
     `bill_status` ENUM('UNPAID', 'PAID', 'EXCEEDED') NOT NULL DEFAULT 'UNPAID',
+    `paid_at` TIMESTAMP NULL DEFAULT NULL,
+    `transaction_ref` VARCHAR(100) NULL DEFAULT NULL,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX `idx_bills_home_month` (`home_id`, `billing_month`),
     CONSTRAINT `fk_bills_home` FOREIGN KEY (`home_id`)
         REFERENCES `homes` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------------------------
+-- 7. SYSTEM SETTINGS TABLE (Dynamic Tariff Schedules & Configurations)
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `system_settings` (
+    `setting_key` VARCHAR(50) PRIMARY KEY,
+    `setting_value` TEXT NOT NULL,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO `system_settings` (`setting_key`, `setting_value`) VALUES
+('tariff_electricity', '40.00'),
+('tariff_water', '12.00'),
+('tariff_gas', '45.00'),
+('currency', 'LKR'),
+('system_name', 'Smart Home Resource & Safety Guardian');
 
 -- ------------------------------------------------------------------------------
 -- 7. ALERTS TABLE (Safety Hazards, Threat Incidents & Overload Alerts)

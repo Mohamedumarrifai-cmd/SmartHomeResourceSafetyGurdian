@@ -44,12 +44,8 @@ if (!$homeId) {
     jsonResponse(['status' => 'error', 'message' => 'No smart residence registered or selected.'], 404);
 }
 
-// Tariff Schedule (in Sri Lankan Rupees - LKR)
-$tariffs = [
-    'ELECTRICITY' => 40.00,  // LKR 40.00 per kWh
-    'WATER'       => 12.00,  // LKR 12.00 per 100 Liters (0.12 LKR per Liter)
-    'GAS'         => 45.00   // LKR 45.00 per Unit
-];
+// Tariff Schedule (Loaded dynamically from Database with defaults)
+$tariffs = getTariffRates();
 
 /**
  * Helper to fetch historical monthly bills trend
@@ -217,7 +213,165 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         ]);
     }
 
-    // 3. Default: Fetch Previous Readings, Active Monthly Bill & 6M Trend Initial Data
+    // 3. Official Invoice Printable Statement Data
+    if ($action === 'invoice_data') {
+        $targetMonth = trim($_GET['month'] ?? date('Y-m-d'));
+        if (strlen($targetMonth) > 7) {
+            $targetMonth = substr($targetMonth, 0, 7);
+        }
+
+        $hStmt = $pdo->prepare("
+            SELECT h.id AS home_id, h.home_name, h.location, h.budget_limit,
+                   u.id AS user_id, u.name AS resident_name, u.email, COALESCE(u.phone, '+94 77 123 4567') AS phone
+            FROM homes h
+            JOIN users u ON h.user_id = u.id
+            WHERE h.id = ?
+        ");
+        $hStmt->execute([$homeId]);
+        $resident = $hStmt->fetch() ?: [
+            'home_id' => $homeId,
+            'home_name' => 'Smart Sanctuary #' . $homeId,
+            'location' => 'Colombo, Sri Lanka',
+            'budget_limit' => 15000.0,
+            'resident_name' => 'Smart Home Resident',
+            'email' => 'resident@smarthome.io',
+            'phone' => '+94 77 123 4567'
+        ];
+
+        // Fetch bill record
+        $bStmt = $pdo->prepare("SELECT * FROM monthly_bills WHERE home_id = ? AND billing_month = ?");
+        $bStmt->execute([$homeId, $targetMonth]);
+        $bill = $bStmt->fetch() ?: [
+            'id' => 0,
+            'billing_month' => $targetMonth,
+            'total_energy_kwh' => 0.0,
+            'total_water_liters' => 0.0,
+            'total_bill_lkr' => 0.0,
+            'bill_status' => 'UNPAID',
+            'paid_at' => null,
+            'transaction_ref' => null
+        ];
+
+        // Fetch meter readings for breakdown
+        $mStmt = $pdo->prepare("
+            SELECT utility_type, SUM(units_consumed) AS units, SUM(calculated_cost) AS cost
+            FROM meter_readings
+            WHERE home_id = ? AND DATE_FORMAT(reading_date, '%Y-%m') = ?
+            GROUP BY utility_type
+        ");
+        $mStmt->execute([$homeId, $targetMonth]);
+        $breakdowns = $mStmt->fetchAll();
+
+        $items = [];
+        $totalFromItems = 0.0;
+        foreach ($breakdowns as $b) {
+            $type = $b['utility_type'];
+            $u = (float)$b['units'];
+            $c = (float)$b['cost'];
+            $unitName = $type === 'ELECTRICITY' ? 'kWh' : ($type === 'WATER' ? '100L' : 'Units');
+            $items[] = [
+                'utility' => $type,
+                'rate_lkr' => $tariffs[$type] ?? 40.0,
+                'units' => $u,
+                'unit_label' => $unitName,
+                'cost_lkr' => $c
+            ];
+            $totalFromItems += $c;
+        }
+
+        // If no individual meter items exist for month, construct from monthly_bills
+        if (empty($items)) {
+            $eKwh = (float)$bill['total_energy_kwh'];
+            $wL   = (float)$bill['total_water_liters'];
+            $eCost = round($eKwh * ($tariffs['ELECTRICITY'] ?? 40.0), 2);
+            $wCost = round(($wL / 100.0) * ($tariffs['WATER'] ?? 12.0), 2);
+            $items[] = [
+                'utility' => 'ELECTRICITY',
+                'rate_lkr' => $tariffs['ELECTRICITY'] ?? 40.0,
+                'units' => $eKwh,
+                'unit_label' => 'kWh',
+                'cost_lkr' => $eCost
+            ];
+            $items[] = [
+                'utility' => 'WATER',
+                'rate_lkr' => $tariffs['WATER'] ?? 12.0,
+                'units' => round($wL / 100.0, 1),
+                'unit_label' => '100L',
+                'cost_lkr' => $wCost
+            ];
+        }
+
+        $serviceCharge = 250.00; // Fixed smart infrastructure fee
+        $grandTotal = (float)$bill['total_bill_lkr'] > 0 ? (float)$bill['total_bill_lkr'] : array_sum(array_column($items, 'cost_lkr')) + $serviceCharge;
+
+        jsonResponse([
+            'status' => 'success',
+            'invoice' => [
+                'invoice_no' => 'INV-SHG-' . str_replace('-', '', $targetMonth) . '-' . str_pad($homeId, 4, '0', STR_PAD_LEFT),
+                'billing_month' => $targetMonth,
+                'month_formatted' => date('F Y', strtotime($targetMonth . '-01')),
+                'issue_date' => date('Y-m-d'),
+                'due_date' => date('Y-m-25', strtotime($targetMonth . '-01')),
+                'resident' => $resident,
+                'bill_status' => $bill['bill_status'],
+                'paid_at' => $bill['paid_at'] ?? null,
+                'transaction_ref' => $bill['transaction_ref'] ?? null,
+                'items' => $items,
+                'service_charge_lkr' => $serviceCharge,
+                'subtotal_lkr' => round($grandTotal - $serviceCharge, 2),
+                'grand_total_lkr' => round($grandTotal, 2),
+                'tariffs' => $tariffs
+            ]
+        ]);
+    }
+
+    // 4. CSV Export Endpoint (For Admin & Compliance)
+    if ($action === 'export_csv') {
+        if (!$isAdmin) {
+            jsonResponse(['status' => 'error', 'message' => 'Admin authorization required for data export.'], 403);
+        }
+
+        $type = $_GET['type'] ?? 'bills';
+        header('Content-Type: text/csv; charset=utf-8');
+
+        if ($type === 'alerts') {
+            header('Content-Disposition: attachment; filename="smarthome_safety_alerts_' . date('Ymd_His') . '.csv"');
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Alert ID', 'Home ID', 'Sanctuary Name', 'Severity', 'Alert Type', 'Message', 'Status', 'Timestamp']);
+            
+            $stmt = $pdo->query("
+                SELECT a.id, a.home_id, h.home_name, a.severity, a.alert_type, a.message, a.status, a.timestamp
+                FROM alerts a
+                JOIN homes h ON a.home_id = h.id
+                ORDER BY a.id DESC
+            ");
+            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                fputcsv($out, $row);
+            }
+            fclose($out);
+            exit;
+        } else {
+            // Default: Invoices
+            header('Content-Disposition: attachment; filename="smarthome_invoices_report_' . date('Ymd_His') . '.csv"');
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Bill ID', 'Home ID', 'Sanctuary Name', 'Resident Name', 'Email', 'Billing Month', 'Electricity (kWh)', 'Water (Liters)', 'Total (LKR)', 'Status', 'Paid At', 'Transaction Ref']);
+            
+            $stmt = $pdo->query("
+                SELECT b.id, b.home_id, h.home_name, u.name, u.email, b.billing_month, b.total_energy_kwh, b.total_water_liters, b.total_bill_lkr, b.bill_status, b.paid_at, b.transaction_ref
+                FROM monthly_bills b
+                JOIN homes h ON b.home_id = h.id
+                JOIN users u ON h.user_id = u.id
+                ORDER BY b.billing_month DESC, b.home_id ASC
+            ");
+            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                fputcsv($out, $row);
+            }
+            fclose($out);
+            exit;
+        }
+    }
+
+    // 5. Default: Fetch Previous Readings, Active Monthly Bill & 6M Trend Initial Data
     $readings = [];
     foreach (['ELECTRICITY', 'WATER', 'GAS'] as $type) {
         $pStmt = $pdo->prepare("
@@ -238,8 +392,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         'total_energy_kwh' => 0.0,
         'total_water_liters' => 0.0,
         'total_bill_lkr' => 0.0,
-        'bill_status' => 'UNPAID'
+        'bill_status' => 'UNPAID',
+        'paid_at' => null,
+        'transaction_ref' => null
     ];
+
+    // Fetch resident profile and budget limit
+    $hStmt = $pdo->prepare("SELECT h.budget_limit, u.phone FROM homes h JOIN users u ON h.user_id = u.id WHERE h.id = ?");
+    $hStmt->execute([$homeId]);
+    $homeMeta = $hStmt->fetch() ?: ['budget_limit' => 15000.0, 'phone' => '+94 77 123 4567'];
 
     $initialTrends = fetchHistoricalTrends($pdo, $homeId, 6);
 
@@ -249,22 +410,154 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         'billing_month' => $currentMonth,
         'previous_readings' => $readings,
         'tariffs' => $tariffs,
+        'budget_limit' => (float)($homeMeta['budget_limit'] ?? 15000.0),
+        'phone' => $homeMeta['phone'] ?? '+94 77 123 4567',
         'current_monthly_bill' => [
             'total_kwh' => (float)$monthBill['total_energy_kwh'],
             'total_water_liters' => (float)$monthBill['total_water_liters'],
             'total_bill_lkr' => (float)$monthBill['total_bill_lkr'],
-            'bill_status' => $monthBill['bill_status']
+            'bill_status' => $monthBill['bill_status'],
+            'paid_at' => $monthBill['paid_at'] ?? null,
+            'transaction_ref' => $monthBill['transaction_ref'] ?? null
         ],
         'initial_trends' => $initialTrends
     ]);
 }
 
 // ==============================================================================
-// POST REQUEST: UNIT CALCULATION & MONTHLY BILL AUTO-ACCUMULATION
+// POST REQUEST DISPATCHER (Payment, Budget, Profile, Tariffs & Meter Readings)
 // ==============================================================================
 $rawInput = file_get_contents('php://input');
 $data = json_decode($rawInput, true) ?? $_POST;
+$postAction = $data['action'] ?? $_GET['action'] ?? 'calculate';
 
+// 1. Online Bill Payment Simulation
+if ($postAction === 'pay_bill') {
+    $currentMonth = date('Y-m');
+    $payMethod = sanitize($data['payment_method'] ?? 'VISA');
+    $cardLast4 = sanitize($data['card_last4'] ?? '4242');
+
+    $bStmt = $pdo->prepare("SELECT * FROM monthly_bills WHERE home_id = ? AND billing_month = ?");
+    $bStmt->execute([$homeId, $currentMonth]);
+    $bill = $bStmt->fetch();
+
+    if (!$bill || (float)$bill['total_bill_lkr'] <= 0) {
+        jsonResponse(['status' => 'error', 'message' => 'No outstanding utility bill found for this month.'], 400);
+    }
+
+    $ref = 'TXN-SHG-' . date('Ymd') . '-' . strtoupper(substr(md5(uniqid()), 0, 6));
+
+    $upd = $pdo->prepare("
+        UPDATE monthly_bills 
+        SET bill_status = 'PAID', paid_at = NOW(), transaction_ref = ? 
+        WHERE id = ?
+    ");
+    $upd->execute([$ref, $bill['id']]);
+
+    $alertMsg = "Utility Bill for {$currentMonth} (LKR " . number_format($bill['total_bill_lkr'], 2) . ") settled via Online Gateway ({$payMethod} ending in {$cardLast4}). Ref: {$ref}";
+    $aStmt = $pdo->prepare("
+        INSERT INTO alerts (home_id, alert_type, message, severity, status, timestamp)
+        VALUES (?, 'BILL_SETTLED', ?, 'LOW', 'RESOLVED', NOW())
+    ");
+    $aStmt->execute([$homeId, $alertMsg]);
+
+    jsonResponse([
+        'status' => 'success',
+        'message' => 'Payment processed successfully! Your utility bill is now marked as PAID.',
+        'receipt' => [
+            'transaction_ref' => $ref,
+            'billing_month' => $currentMonth,
+            'amount_paid_lkr' => (float)$bill['total_bill_lkr'],
+            'payment_method' => $payMethod . ' •••• ' . $cardLast4,
+            'paid_at' => date('Y-m-d H:i:s'),
+            'bill_status' => 'PAID'
+        ]
+    ]);
+}
+
+// 2. Budget Threshold Configuration
+if ($postAction === 'update_budget') {
+    $budgetLimit = (float)($data['budget_limit'] ?? 15000.0);
+    if ($budgetLimit <= 0) $budgetLimit = 15000.0;
+
+    $upd = $pdo->prepare("UPDATE homes SET budget_limit = ? WHERE id = ?");
+    $upd->execute([$budgetLimit, $homeId]);
+
+    jsonResponse([
+        'status' => 'success',
+        'message' => 'Monthly budget target updated successfully!',
+        'budget_limit' => $budgetLimit
+    ]);
+}
+
+// 3. User Profile & Password Updates
+if ($postAction === 'update_profile') {
+    $name     = trim($data['name'] ?? '');
+    $phone    = trim($data['phone'] ?? '');
+    $currPass = $data['current_password'] ?? '';
+    $newPass  = $data['new_password'] ?? '';
+
+    if (empty($name) || strlen($name) < 2) {
+        jsonResponse(['status' => 'error', 'message' => 'Please provide a valid name.'], 400);
+    }
+
+    $uStmt = $pdo->prepare("SELECT password FROM users WHERE id = ?");
+    $uStmt->execute([$currentUser['id']]);
+    $dbPass = $uStmt->fetchColumn();
+
+    if (!empty($newPass)) {
+        if (empty($currPass) || !password_verify($currPass, $dbPass)) {
+            jsonResponse(['status' => 'error', 'message' => 'Current password verification failed. Please try again.'], 400);
+        }
+        if (strlen($newPass) < 6) {
+            jsonResponse(['status' => 'error', 'message' => 'New password must be at least 6 characters.'], 400);
+        }
+        $newHash = password_hash($newPass, PASSWORD_BCRYPT);
+        $upd = $pdo->prepare("UPDATE users SET name = ?, phone = ?, password = ? WHERE id = ?");
+        $upd->execute([$name, $phone, $newHash, $currentUser['id']]);
+    } else {
+        $upd = $pdo->prepare("UPDATE users SET name = ?, phone = ? WHERE id = ?");
+        $upd->execute([$name, $phone, $currentUser['id']]);
+    }
+
+    $_SESSION['name'] = $name;
+
+    jsonResponse([
+        'status' => 'success',
+        'message' => 'Profile details updated successfully!',
+        'user' => [
+            'name' => $name,
+            'phone' => $phone
+        ]
+    ]);
+}
+
+// 4. Admin Dynamic Tariff Schedule Updates
+if ($postAction === 'update_tariffs') {
+    if (!$isAdmin) {
+        jsonResponse(['status' => 'error', 'message' => 'Admin authorization required.'], 403);
+    }
+
+    $elec  = (float)($data['tariff_electricity'] ?? 40.0);
+    $water = (float)($data['tariff_water'] ?? 12.0);
+    $gas   = (float)($data['tariff_gas'] ?? 45.0);
+
+    setSystemSetting('tariff_electricity', number_format($elec, 2, '.', ''));
+    setSystemSetting('tariff_water', number_format($water, 2, '.', ''));
+    setSystemSetting('tariff_gas', number_format($gas, 2, '.', ''));
+
+    jsonResponse([
+        'status' => 'success',
+        'message' => 'Tariff schedule updated fleet-wide!',
+        'tariffs' => [
+            'ELECTRICITY' => $elec,
+            'WATER' => $water,
+            'GAS' => $gas
+        ]
+    ]);
+}
+
+// 5. Default POST Action: Meter Reading & Unit-to-Bill Accumulation
 $utilityType    = strtoupper(trim($data['utility_type'] ?? 'ELECTRICITY'));
 $readingDate    = trim($data['reading_date'] ?? date('Y-m-d'));
 $trendRange     = (int)($data['trend_range'] ?? 6);

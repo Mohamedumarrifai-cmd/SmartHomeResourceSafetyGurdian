@@ -167,3 +167,36 @@ function jsonResponse(array $data, int $statusCode = 200): void {
     echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
     exit;
 }
+
+/**
+ * System Settings & Dynamic Tariff Helpers
+ */
+function getSystemSetting(string $key, ?string $default = null): ?string {
+    try {
+        $pdo = getDBConnection();
+        $stmt = $pdo->prepare("SELECT setting_value FROM system_settings WHERE setting_key = ? LIMIT 1");
+        $stmt->execute([$key]);
+        $val = $stmt->fetchColumn();
+        return ($val !== false) ? (string)$val : $default;
+    } catch (Exception $e) {
+        return $default;
+    }
+}
+
+function setSystemSetting(string $key, string $value): bool {
+    try {
+        $pdo = getDBConnection();
+        $stmt = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = ?");
+        return $stmt->execute([$key, $value, $value]);
+    } catch (Exception $e) {
+        return false;
+    }
+}
+
+function getTariffRates(): array {
+    return [
+        'ELECTRICITY' => (float)(getSystemSetting('tariff_electricity', '40.00')),
+        'WATER'       => (float)(getSystemSetting('tariff_water', '12.00')),
+        'GAS'         => (float)(getSystemSetting('tariff_gas', '45.00'))
+    ];
+}
