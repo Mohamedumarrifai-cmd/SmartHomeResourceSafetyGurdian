@@ -665,11 +665,14 @@ try {
         $currentBillStatus = 'EXCEEDED';
 
         if ($utilityType === 'ELECTRICITY') {
-            $aiRecommendation = "AI detected a {$spikePercentage}% surge in electrical power draw. Inspect HVAC compressor, water heater coils, and heavy refrigeration units for uncalibrated load draws.";
+            $aiRecommendation = "AI detected a {$spikePercentage}% surge in electrical power draw. Inspect HVAC compressor, water heater coils, and heavy
+             refrigeration units for uncalibrated load draws.";
         } elseif ($utilityType === 'WATER') {
-            $aiRecommendation = "AI detected a {$spikePercentage}% water volume anomaly. High probability of underground pipe seepage, irrigation valve failure, or leaking flush seals.";
+            $aiRecommendation = "AI detected a {$spikePercentage}% water volume anomaly. High probability of underground pipe seepage, irrigation valve failure,
+             or leaking flush seals.";
         } else {
-            $aiRecommendation = "AI detected a {$spikePercentage}% gas consumption spike. Inspect kitchen range manifold gaskets and water heater pilot flames for continuous micro-burns.";
+            $aiRecommendation = "AI detected a {$spikePercentage}% gas consumption spike. Inspect kitchen range manifold gaskets and water heater pilot flames for 
+            continuous micro-burns.";
         }
 
         // Insert Alert

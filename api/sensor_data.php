@@ -310,17 +310,14 @@ function handleSimulateScenario(PDO $pdo, int $homeId): void {
                 $gas = 485.50; // Threshold is 300
                 insertSensorData($pdo, $homeId, 'CLOSED', 0, $gas, 12.0, 24.5, 2.0, 650.0);
 
-                // AUTONOMOUS AI GUARDIAN ACTIONS:
-                // 1. Close Gas Solenoid Valve
                 updateActuator($pdo, $homeId, 'gas_valve', 'CLOSED', 'AI Guardian: Autonomous shutoff - gas leak detected (485.50 ppm)');
-                // 2. Activate Emergency Ventilation Fan
                 updateActuator($pdo, $homeId, 'ventilation', 'ON', 'AI Guardian: Forced extraction ventilation engaged');
 
-                // 3. Insert Critical Alert
-                insertAlert($pdo, $homeId, 'GAS_LEAK', 'CRITICAL GAS LEAK DETECTED: Kitchen sniffer reached 485.50 ppm. Main gas solenoid valve closed autonomously. Do not create sparks.', 'CRITICAL');
+                insertAlert($pdo, $homeId, 'GAS_LEAK', 'CRITICAL GAS LEAK DETECTED: Kitchen sniffer reached 485.50 ppm. Main gas solenoid valve closed autonomously.
+                 Do not create sparks.', 'CRITICAL');
 
-                // 4. Log AI Result
-                insertAiResult($pdo, $homeId, 'Severe Hydrocarbon Gas Anomaly', 0.98, 'Immediate area evacuation advised. Solenoid valve isolated. Ventilate premises thoroughly before inspecting gas lines.');
+                insertAiResult($pdo, $homeId, 'Severe Hydrocarbon Gas Anomaly', 0.98, 'Immediate area evacuation advised. Solenoid valve isolated.
+                 Ventilate premises thoroughly before inspecting gas lines.');
 
                 $message = "CRITICAL GAS LEAK (485.50 ppm)! AI Guardian autonomously closed Main Gas Valve and activated ventilation.";
                 break;
